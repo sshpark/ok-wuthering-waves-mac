@@ -44,21 +44,22 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
             self.sleep(0.2)
             if target:
                 self.info_set("current task", target.name)
+                v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
                 if target.name == 'garden_get_skip':
                     self.sleep(1)
                     self.log_info(self.tr('click garden_get_confirm'))
-                    if gold := self.find_one('garden_get_gold', horizontal_variance=0.9):
+                    if gold := self.find_one('garden_get_gold', horizontal_variance=0.9, **v_kw):
                         self.click(gold, after_sleep=1)
-                    elif purple := self.find_one('garden_get_purple', horizontal_variance=0.9):
+                    elif purple := self.find_one('garden_get_purple', horizontal_variance=0.9, **v_kw):
                         self.click(purple, after_sleep=1)
                     else:
                         self.click(0.5, 0.2, after_sleep=1)
-                    self.click(self.get_box_by_name('garden_get_confirm_gray'), after_sleep=1)
+                    self._click_garden_box('garden_get_confirm_gray')
                     continue
                 elif target.name == 'garden_not_interested':
                     not_interested = self.find_feature('garden_not_interested', vertical_variance=0.4)
                     self.click(not_interested[-1], after_sleep=1)
-                    self.click(self.get_box_by_name('garden_not_interested_confirm'), after_sleep=1)
+                    self._click_garden_box('garden_not_interested_confirm')
                     continue
                 elif target.name == 'garden_start_game':
                     # At Garden Entrance, choose blessing1
@@ -66,8 +67,9 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
                 self.log_info(self.tr('click {name} {confidence:.3f}').format(name=target.name, confidence=target.confidence))
                 self.click(target, after_sleep=1)
             else:
-                garden_restart = self.find_one('a_garden_restart')
-                garden_back = self.find_one('a_garden_back')
+                res_kw = {'vertical_variance': 0.10} if self.out_of_ratio() else {}
+                garden_restart = self.find_one('a_garden_restart', **res_kw)
+                garden_back = self.find_one('a_garden_back', **res_kw)
                 if garden_restart and garden_back:
                     # 避免因点击太快，导致[挑战失败]页面中点击[返回主页]失败
                     self.sleep(2)
@@ -102,8 +104,15 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
         text = " ".join(str(getattr(box, "name", box)) for box in texts)
         return text.count(self.GARDEN_TARGET_POINTS.pattern) != 1
 
+    def _click_garden_box(self, name):
+        box = self.find_one(name, vertical_variance=0.08) if self.out_of_ratio() else None
+        if not box:
+            box = self.get_box_by_name(name)
+        self.click(box, after_sleep=1)
+
     def find_best_garden_feature(self):
         matches = []
+        v_var = 0.08 if self.out_of_ratio() else None
         for feature_name in self.garden_features:
             if not self.feature_exists(feature_name):
                 continue
@@ -111,6 +120,8 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
                 continue
             if feature_name == 'garden_not_interested':
                 matches.extend(self.find_feature(feature_name, vertical_variance=0.4))
+            elif v_var is not None:
+                matches.extend(self.find_feature(feature_name, vertical_variance=v_var))
             else:
                 matches.extend(self.find_feature(feature_name))
         for priority_feature in self.garden_priority_features:

@@ -35,6 +35,8 @@ UPDATE_ERROR = re.compile(
 UPDATE_RESTART = re.compile(r'游戏即将重启|遊戲即將重啟|game (?:will|is about to) restart', re.IGNORECASE)
 UPDATE_CONFIRM = re.compile(r'^(确认|確認|确定|確定|Confirm|OK)$', re.IGNORECASE)
 RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
+GARDEN_SAVE_LEAVE_TEXT = re.compile(r'暂离并保存|暫離並保存|Save\s*&\s*Leave|Temporarily', re.I)
+GARDEN_BLESSING_TITLE = re.compile(r'幻梦祝福|幻夢祝福|Dream.*Blessing', re.I)
 # 云游戏网页弹窗, 如 【云服务错误：1020】检测到您已长时间未进行操作，已和服务器断开连接。
 # 1020 弹窗按钮是"退出游戏", 4012 只有"确定"; 两者都会回到云游戏首页。
 CLOUD_DISCONNECT_TEXTS = re.compile(r'云服务错误|服务器断开|断开连接')
@@ -305,6 +307,8 @@ class BaseWWTask(BaseTask):
                 x_abs = abs(x - self.width_of_screen(0.5))
                 threshold = 0.04 if not last_direction else x_threshold
                 centered = centered or x_abs <= self.width_of_screen(threshold)
+                if centered and x_abs > self.width_of_screen(max(x_threshold * 2, 0.14)):
+                    centered = False
                 if not centered:
                     if x > self.width_of_screen(0.5):
                         next_direction = 'd'
@@ -796,6 +800,7 @@ class BaseWWTask(BaseTask):
     def ensure_main(self, esc=True, time_out=30):
         if getattr(self, '_cloud_back_brake', None):
             self._cloud_back_brake.start_return()
+        self._main_esc_count = 0
         self.info_set('current task', f'wait main esc={esc}')
         self.login_screen_visible = False
         self._update_hwnd = None
@@ -815,6 +820,34 @@ class BaseWWTask(BaseTask):
         self.sleep(0.5)
         self.info_set('current task', f'in main esc={esc}')
 
+    def _leave_garden_to_main(self):
+        if not isinstance(getattr(self, 'frame', None), np.ndarray):
+            return False
+        unpause = self.find_one('garden_unpause', vertical_variance=0.08)
+        if isinstance(unpause, Box):
+            self.log_info('Leaving Weekly Garden pause menu via Save & Leave')
+            save_btns = self.ocr(0.15, 0.42, 0.45, 0.62, match=GARDEN_SAVE_LEAVE_TEXT)
+            if save_btns and isinstance(save_btns[0], Box):
+                self.click(save_btns[0], after_sleep=2)
+            else:
+                self.click_relative(0.279, 0.462, hcenter=True, vcenter=True, after_sleep=2)
+            self._main_esc_count = 0
+            return True
+        garden_back = self.find_one('a_garden_back', vertical_variance=0.10)
+        if isinstance(garden_back, Box):
+            self.log_info('Leaving Weekly Garden result screen')
+            self.click(garden_back, after_sleep=2)
+            self._main_esc_count = 0
+            return True
+        if getattr(self, '_main_esc_count', 0) >= 2:
+            blessing = self.ocr(0.40, 0.20, 0.60, 0.34, match=GARDEN_BLESSING_TITLE)
+            if blessing and isinstance(blessing[0], Box):
+                self.log_info('Closing Weekly Garden blessing modal')
+                self.click_relative(0.942, 0.056, after_sleep=1.5)
+                self._main_esc_count = 0
+                return True
+        return False
+
     def is_main(self, esc=True):
         # An update can also close the client without a confirmation dialog.
         old_hwnd = getattr(self, '_update_hwnd', None)
@@ -823,6 +856,7 @@ class BaseWWTask(BaseTask):
             return False
         if self.in_team_and_world():
             self.logged_in = True
+            self._main_esc_count = 0
             if self.in_realm():
                 self.esc_world_confirm()
             return True
@@ -833,6 +867,9 @@ class BaseWWTask(BaseTask):
         if self.handle_cloud_disconnect():
             return self.in_team_and_world()
         if esc:
+            if self._leave_garden_to_main():
+                return False
+            self._main_esc_count = getattr(self, '_main_esc_count', 0) + 1
             self.log_debug('main esc')
             self.back(after_sleep=2, returning_to_main=True)
             return False

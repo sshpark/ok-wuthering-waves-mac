@@ -292,6 +292,123 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         for name in ('garden_start_game', 'garden_get_skip', 'garden_get_confirm_gray'):
             self.assertNotIn(name, vcenter)
 
+    def test_is_main_exits_garden_pause_menu_via_save_and_leave(self):
+        import numpy as np
+        from ok import Box, og
+        from src.task.BaseWWTask import BaseWWTask
+
+        task = BaseWWTask.__new__(BaseWWTask)
+        task._executor = SimpleNamespace(frame=np.zeros((10, 10, 3), dtype=np.uint8))
+        task._update_hwnd = None
+        task.login_screen_visible = False
+        task._main_esc_count = 0
+        task.in_team_and_world = MagicMock(return_value=False)
+        task.wait_login = MagicMock(return_value=False)
+        task.handle_monthly_card = MagicMock(return_value=False)
+        task.handle_cloud_disconnect = MagicMock(return_value=False)
+        task.log_info = MagicMock()
+        task.log_debug = MagicMock()
+        task.back = MagicMock()
+        task.click = MagicMock()
+        task.click_relative = MagicMock()
+        task.find_one = MagicMock(side_effect=lambda name, **_kw: Box(1070, 415, 50, 50, name='garden_unpause') if name == 'garden_unpause' else None)
+        task.ocr = MagicMock(return_value=[])
+
+        with patch.object(og, 'my_app', SimpleNamespace(logged_in=True)):
+            self.assertFalse(task.is_main(esc=True))
+            task.click_relative.assert_called_once_with(0.279, 0.462, hcenter=True, vcenter=True, after_sleep=2)
+            task.back.assert_not_called()
+
+            # When OCR finds 暂离并保存, click the matched OCR box directly
+            save_box = Box(380, 490, 90, 28, name='暂离并保存')
+            task.click_relative.reset_mock()
+            task.ocr = MagicMock(return_value=[save_box])
+            self.assertFalse(task.is_main(esc=True))
+            task.click.assert_called_once_with(save_box, after_sleep=2)
+            task.click_relative.assert_not_called()
+            task.back.assert_not_called()
+
+    def test_is_main_closes_garden_blessing_modal_after_failed_esc(self):
+        import numpy as np
+        from ok import Box, og
+        from src.task.BaseWWTask import BaseWWTask
+
+        task = BaseWWTask.__new__(BaseWWTask)
+        task._executor = SimpleNamespace(frame=np.zeros((10, 10, 3), dtype=np.uint8))
+        task._update_hwnd = None
+        task.login_screen_visible = False
+        task._main_esc_count = 2
+        task.in_team_and_world = MagicMock(return_value=False)
+        task.wait_login = MagicMock(return_value=False)
+        task.handle_monthly_card = MagicMock(return_value=False)
+        task.handle_cloud_disconnect = MagicMock(return_value=False)
+        task.log_info = MagicMock()
+        task.log_debug = MagicMock()
+        task.back = MagicMock()
+        task.click_relative = MagicMock()
+        task.find_one = MagicMock(return_value=None)
+        task.ocr = MagicMock(return_value=[Box(680, 240, 150, 40, name='幻梦祝福')])
+
+        with patch.object(og, 'my_app', SimpleNamespace(logged_in=True)):
+            self.assertFalse(task.is_main(esc=True))
+        task.click_relative.assert_called_once_with(0.942, 0.056, after_sleep=1.5)
+        task.back.assert_not_called()
+        self.assertEqual(0, task._main_esc_count)
+
+    def test_garden_task_expands_vertical_variance_when_out_of_ratio(self):
+        from src.task.GardenTask import GardenTask
+
+        task = GardenTask.__new__(GardenTask)
+        task.garden_features = ['garden_confirm', 'garden_not_interested']
+        task.garden_priority_features = []
+        task.feature_exists = MagicMock(return_value=True)
+        task.find_feature = MagicMock(return_value=[])
+
+        task.out_of_ratio = MagicMock(return_value=True)
+        task.find_best_garden_feature()
+        task.find_feature.assert_any_call('garden_confirm', vertical_variance=0.08)
+        task.find_feature.assert_any_call('garden_not_interested', vertical_variance=0.4)
+
+        task.find_feature.reset_mock()
+        task.out_of_ratio = MagicMock(return_value=False)
+        task.find_best_garden_feature()
+        task.find_feature.assert_any_call('garden_confirm')
+        task.find_feature.assert_any_call('garden_not_interested', vertical_variance=0.4)
+
+    def test_do_walk_to_box_recenters_when_x_drifts_far(self):
+        from ok import Box
+        from src.task.BaseWWTask import BaseWWTask
+
+        task = BaseWWTask.__new__(BaseWWTask)
+        task.wait_until = MagicMock(return_value=True)
+        task.next_frame = MagicMock()
+        task.width_of_screen = lambda p: int(p * 1000)
+        task.height_of_screen = lambda p: int(p * 1000)
+        task.find_one = MagicMock(return_value=False)
+        task.sleep = MagicMock()
+        task.send_key_up = MagicMock()
+        keys_down = []
+        task.send_key_down = lambda k: keys_down.append(k)
+
+        # First frame centered (x=500 -> 'w'), second frame drifted far right (x=700 -> recenter 'd')
+        targets = iter([Box(495, 300, 10, 10), Box(695, 300, 10, 10)])
+        clock = {'t': 0.0}
+
+        def fake_time():
+            return clock['t']
+
+        def fake_find():
+            try:
+                return next(targets)
+            except StopIteration:
+                clock['t'] = 999.0
+                return None
+
+        with patch('src.task.BaseWWTask.time.time', side_effect=fake_time):
+            task.do_walk_to_box(fake_find, time_out=10, end_condition=lambda: False, x_threshold=0.07)
+
+        self.assertEqual(['w', 'd'], keys_down[:2])
+
     def test_ww_one_time_task_activates_mac_interaction(self):
         import src.task.WWOneTimeTask as ww_one_time
 
