@@ -38,25 +38,18 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
             self.log_info(self.tr('Garden task completed; limit reached'), notify=True)
             return
         self.click(0.246, 0.486, after_sleep=1)
+        consecutive_get_skip = 0
         while True:
             self.sleep(0.1)
             target = self.find_best_garden_feature()
             self.sleep(0.2)
             if target:
                 self.info_set("current task", target.name)
-                v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
                 if target.name == 'garden_get_skip':
-                    self.sleep(1)
-                    self.log_info(self.tr('click garden_get_confirm'))
-                    if gold := self.find_one('garden_get_gold', horizontal_variance=0.9, **v_kw):
-                        self.click(gold, after_sleep=1)
-                    elif purple := self.find_one('garden_get_purple', horizontal_variance=0.9, **v_kw):
-                        self.click(purple, after_sleep=1)
-                    else:
-                        self.click(0.5, 0.2, after_sleep=1)
-                    self._click_garden_box('garden_get_confirm_gray')
+                    consecutive_get_skip = self._handle_garden_get_skip(target, consecutive_get_skip + 1)
                     continue
-                elif target.name == 'garden_not_interested':
+                consecutive_get_skip = 0
+                if target.name == 'garden_not_interested':
                     not_interested = self.find_feature('garden_not_interested', vertical_variance=0.4)
                     self.click(not_interested[-1], after_sleep=1)
                     self._click_garden_box('garden_not_interested_confirm')
@@ -67,6 +60,7 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
                 self.log_info(self.tr('click {name} {confidence:.3f}').format(name=target.name, confidence=target.confidence))
                 self.click(target, after_sleep=1)
             else:
+                consecutive_get_skip = 0
                 res_kw = {'vertical_variance': 0.10} if self.out_of_ratio() else {}
                 garden_restart = self.find_one('a_garden_restart', **res_kw)
                 garden_back = self.find_one('a_garden_back', **res_kw)
@@ -103,6 +97,28 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
     def is_garden_done(self, texts):
         text = " ".join(str(getattr(box, "name", box)) for box in texts)
         return text.count(self.GARDEN_TARGET_POINTS.pattern) != 1
+
+    def _click_garden_card(self, box):
+        x = max(0, box.center()[0] - int(box.width * 1.5))
+        y = min(self.height - 1, box.center()[1] + int(self.height * 0.18))
+        self.click(x, y, after_sleep=1)
+
+    def _handle_garden_get_skip(self, target, consecutive_retries):
+        if consecutive_retries > 2:
+            self.log_info(self.tr('click garden_get_skip fallback'))
+            self.click(target, after_sleep=1)
+            return 0
+        self.sleep(1)
+        self.log_info(self.tr('click garden_get_confirm'))
+        v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
+        if gold := self.find_one('garden_get_gold', horizontal_variance=0.9, **v_kw):
+            self._click_garden_card(gold)
+        elif purple := self.find_one('garden_get_purple', horizontal_variance=0.9, **v_kw):
+            self._click_garden_card(purple)
+        else:
+            self.click(0.5, 0.42, after_sleep=1)
+        self._click_garden_box('garden_get_confirm_gray')
+        return consecutive_retries
 
     def _click_garden_box(self, name):
         box = self.find_one(name, vertical_variance=0.08) if self.out_of_ratio() else None

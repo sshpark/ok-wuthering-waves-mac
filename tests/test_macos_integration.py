@@ -395,6 +395,47 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         self.assertNotIn('garden_get_gold', searched)
         self.assertNotIn('garden_get_purple', searched)
 
+    def test_garden_get_skip_clicks_card_body_and_falls_back_to_skip(self):
+        from ok import Box
+        from src.task.GardenTask import GardenTask
+
+        task = GardenTask.__new__(GardenTask)
+        task._executor = SimpleNamespace(method=SimpleNamespace(width=1512, height=982))
+        task.sleep = MagicMock()
+        task.log_info = MagicMock()
+        task.tr = lambda s: s
+        task.out_of_ratio = MagicMock(return_value=True)
+        task.click = MagicMock()
+        task._click_garden_box = MagicMock()
+
+        skip_box = Box(785, 789, 50, 63, name='garden_get_skip')
+        gold_box = Box(829, 202, 28, 58, name='garden_get_gold')
+        task.find_one = MagicMock(side_effect=lambda name, **_kw: gold_box if name == 'garden_get_gold' else None)
+
+        ret = task._handle_garden_get_skip(skip_box, 1)
+        self.assertEqual(1, ret)
+        expected_x = gold_box.center()[0] - int(gold_box.width * 1.5)
+        expected_y = gold_box.center()[1] + int(982 * 0.18)
+        task.click.assert_called_once_with(expected_x, expected_y, after_sleep=1)
+        task._click_garden_box.assert_called_once_with('garden_get_confirm_gray')
+
+        # Fallback when neither gold nor purple matches clicks card body center (0.5, 0.42)
+        task.click.reset_mock()
+        task._click_garden_box.reset_mock()
+        task.find_one = MagicMock(return_value=None)
+        ret = task._handle_garden_get_skip(skip_box, 1)
+        self.assertEqual(1, ret)
+        task.click.assert_called_once_with(0.5, 0.42, after_sleep=1)
+        task._click_garden_box.assert_called_once_with('garden_get_confirm_gray')
+
+        # After 2 failed confirms (retry 3), click skip directly and reset counter
+        task.click.reset_mock()
+        task._click_garden_box.reset_mock()
+        ret = task._handle_garden_get_skip(skip_box, 3)
+        self.assertEqual(0, ret)
+        task.click.assert_called_once_with(skip_box, after_sleep=1)
+        task._click_garden_box.assert_not_called()
+
     def test_do_walk_to_box_recenters_when_x_drifts_far(self):
         from ok import Box
         from src.task.BaseWWTask import BaseWWTask
