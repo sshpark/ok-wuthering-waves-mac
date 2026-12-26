@@ -254,6 +254,43 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         self.assertEqual(791, y_vc)
         self.assertEqual(857, y_bot)
 
+    def test_daily_task_opens_battle_pass_via_terminal_on_mac_interaction(self):
+        from ok import Box
+        from src.task import DailyTask as dt_mod
+
+        class _FakeMacInteraction:
+            pass
+
+        task = dt_mod.DailyTask.__new__(dt_mod.DailyTask)
+        task._executor = SimpleNamespace(interaction=_FakeMacInteraction())
+        task.is_browser = MagicMock(return_value=False)
+        task.send_key = MagicMock()
+        task.send_key_down = MagicMock()
+        task.send_key_up = MagicMock()
+        task.click = MagicMock()
+        task.click_relative = MagicMock()
+        entry = Box(1000, 300, 120, 40, name='先约电台')
+        task.wait_until = MagicMock(side_effect=[entry, True])
+
+        with patch.object(dt_mod, 'MacInteraction', _FakeMacInteraction):
+            self.assertTrue(task._open_battle_pass())
+
+        task.send_key.assert_called_once_with('esc')
+        task.send_key_down.assert_not_called()
+        task.send_key_up.assert_not_called()
+        task.click.assert_called_once_with(entry.center()[0], entry.y - entry.height)
+
+    def test_garden_centered_features_are_vcentered(self):
+        vcenter = config['template_matching']['vcenter_features']
+        for name in (
+            'garden_confirm', 'garden_continue_game', 'garden_unpause', 'garden_get_gold',
+            'garden_get_purple', 'garden_get_skip', 'garden_not_interested_confirm',
+            'garden_not_interested', 'a_garden_back', 'garden_get_confirm_gray',
+            'garden_new_stage', 'a_garden_restart', 'garden_shop_buy', 'garden_tip_close',
+        ):
+            self.assertIn(name, vcenter)
+        self.assertNotIn('garden_start_game', vcenter)
+
     def test_ww_one_time_task_activates_mac_interaction(self):
         import src.task.WWOneTimeTask as ww_one_time
 

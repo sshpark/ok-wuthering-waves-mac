@@ -2,6 +2,10 @@ import re
 
 
 from ok import Logger, TaskDisabledException
+try:
+    from ok import MacInteraction
+except ImportError:
+    MacInteraction = None
 from src.Labels import Labels
 from src.task.CultivationTask import CultivationTask
 from src.task.FarmEchoTask import FarmEchoTask
@@ -322,6 +326,12 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         finally:
             merge_echo_task.notify_if_not_enough = old_notify_if_not_enough
 
+    def _uses_terminal_battle_pass(self):
+        return self.is_browser() or (
+            MacInteraction is not None
+            and isinstance(getattr(self.executor, 'interaction', None), MacInteraction)
+        )
+
     def battle_pass_open(self):
         # A number alone can also appear over the world HUD.
         if self.in_team()[0] or self.in_world():
@@ -333,23 +343,32 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
                 return False
             # The level badge sits to the left of the XP fraction.
             return len(self.ocr(0.12, 0.17, 0.20, 0.26, match=re.compile(r'^(?:Lv\.?\s*)?\d{1,3}$', re.I))) == 1
+        if self._uses_terminal_battle_pass():
+            if self.find_one(Labels.esc_setting):
+                return False
+            return bool(self.ocr(0.048, 0.03, 0.23, 0.11, match=BATTLE_PASS_TITLE)) or bool(
+                self.ocr(0.2, 0.13, 0.32, 0.24, match=re.compile(r'\d+'))
+            )
         return bool(self.ocr(0.2, 0.13, 0.32, 0.22, match=re.compile(r'\d+')))
 
     def _terminal_battle_pass(self):
         if not self.find_one(Labels.esc_setting):
             return None
-        entries = self.ocr(0.40, 0.20, 0.94, 0.36, match=BATTLE_PASS_TITLE)
+        entries = self.ocr(0.40, 0.15, 0.94, 0.36, match=BATTLE_PASS_TITLE)
         return entries[0] if len(entries) == 1 else None
 
     def _open_battle_pass(self):
-        if self.is_browser():
-            # Escape opens the Terminal without holding a browser modifier.
+        if self._uses_terminal_battle_pass():
+            # Escape opens the Terminal without holding a browser/macOS modifier.
             self.send_key('esc')
             entry = self.wait_until(self._terminal_battle_pass, time_out=5, settle_time=0.3)
             if not entry:
                 return False
             # The icon is directly above its caption in the first row.
-            self.click(entry.center()[0], round(self.height * 0.19))
+            if self.is_browser():
+                self.click(entry.center()[0], round(self.height * 0.19))
+            else:
+                self.click(entry.center()[0], max(0, entry.y - entry.height))
         else:
             try:
                 self.send_key_down('alt')

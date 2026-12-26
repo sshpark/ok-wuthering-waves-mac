@@ -125,11 +125,11 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
     def _choose_first_blessing(self):
         """At Garden Entrance, choose first blessing"""
         # click blessing botton
-        self.click(965 / 1920, 860 / 1080, after_sleep=2)
+        self.click_relative(965 / 1920, 860 / 1080, hcenter=True, vcenter=True, after_sleep=2)
         # choose blessing1(Add-on)
-        self.click(700 / 1920, 666 / 1080, after_sleep=2)
+        self.click_relative(700 / 1920, 666 / 1080, hcenter=True, vcenter=True, after_sleep=2)
         # confirm
-        self.click(1600 / 1920, 900 / 1080, after_sleep=2)
+        self.click_relative(1600 / 1920, 900 / 1080, hcenter=True, vcenter=True, after_sleep=2)
 
 
 if __name__ == "__main__":
