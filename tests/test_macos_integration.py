@@ -1,0 +1,305 @@
+import importlib
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from config import basic_config_option, config
+
+
+def _get_or_create_qapp():
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
+
+
+class TestMacOSConfigAndSpec(unittest.TestCase):
+    def test_config_macos_section_and_resolutions(self):
+        mac_cfg = config['macos']
+        self.assertIn('Wuthering Waves', mac_cfg['title'])
+        self.assertIn('鸣潮', mac_cfg['title'])
+        self.assertIn('Client-Mac-Shipping', mac_cfg['title'])
+        self.assertIn('Wuthering Waves.app', mac_cfg['exe'])
+        self.assertIn('鸣潮.app', mac_cfg['exe'])
+        self.assertEqual('Mac', mac_cfg['interaction'])
+        self.assertEqual(['MacCapture'], mac_cfg['capture_method'])
+        self.assertTrue(mac_cfg['bundle_id'])
+
+        ratios = config['supported_resolution']['ratio']
+        self.assertIn('16:9', ratios)
+        self.assertIn('16:10', ratios)
+        resize_to = config['supported_resolution']['resize_to']
+        for expected in ((2560, 1600), (1920, 1200), (1440, 900), (1280, 800)):
+            self.assertIn(expected, resize_to)
+
+        self.assertIn('Mute Game while in Background', basic_config_option.default_config)
+
+    def test_macos_pyinstaller_spec_compiles_and_declares_permissions(self):
+        spec_path = Path(__file__).resolve().parents[1] / 'packaging' / 'macos' / 'OK-Wuthering-Waves.spec'
+        source = spec_path.read_text(encoding='utf-8')
+        compile(source, str(spec_path), 'exec')
+        self.assertIn("'NSAudioCaptureUsageDescription'", source)
+        self.assertIn("'NSScreenCaptureUsageDescription'", source)
+        self.assertIn("'NSAccessibilityUsageDescription'", source)
+        self.assertIn("'CFBundleVersion': '4.0.1'", source)
+        self.assertIn("'CFBundleShortVersionString': '4.0.1'", source)
+        self.assertIn('onnxocr_ppocrv6', source)
+        self.assertNotIn('qfluentwidgets', source)
+
+
+class TestMacOSTaskAndSceneImports(unittest.TestCase):
+    def test_all_configured_tasks_and_scene_import_and_instantiate(self):
+        from ok.task.task import BaseTask
+        fake_executor = MagicMock()
+        fake_executor.config_folder = tempfile.gettempdir()
+        fake_executor.global_config = MagicMock()
+        fake_executor.global_config.get_config.return_value = {}
+        fake_executor.device_manager = MagicMock()
+        fake_executor.interaction = MagicMock()
+        fake_executor.feature_set = None
+
+        scene_mod, scene_cls_name = config['scene']
+        scene_cls = getattr(importlib.import_module(scene_mod), scene_cls_name)
+        scene = scene_cls()
+        self.assertIsNotNone(scene)
+
+        entries = list(config['onetime_tasks']) + list(config['trigger_tasks'])
+        self.assertGreater(len(entries), 0)
+        for mod_name, cls_name in entries:
+            with self.subTest(task=f'{mod_name}.{cls_name}'):
+                cls = getattr(importlib.import_module(mod_name), cls_name)
+                inst = cls(executor=fake_executor, app=MagicMock())
+                self.assertIsInstance(inst, BaseTask)
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'macOS-only DeviceManager wiring')
+class TestMacOSDeviceManagerAndMuteWiring(unittest.TestCase):
+    def test_device_manager_wires_mac_window_mute_option_and_closes_cleanly(self):
+        from ok.device.DeviceManager import DeviceManager
+        from ok.device.capture_methods import mac_audio
+        from ok.device.capture_methods.mac_window import MacWindow
+        from ok.util.config import Config
+        from ok.util.GlobalConfig import GlobalConfig
+        from ok.util.handler import ExitEvent
+
+        with tempfile.TemporaryDirectory() as tmpdir, patch.object(Config, 'config_folder', tmpdir):
+            gc = GlobalConfig(config['global_configs'])
+            exit_event = ExitEvent()
+            with patch.object(MacWindow, '_update_loop', return_value=None), \
+                    patch.object(MacWindow, '_find_game_window', return_value=(None, None, None)), \
+                    patch.object(mac_audio, 'set_mac_mute_state', return_value=True) as mock_mute:
+                dm = DeviceManager(config, exit_event, gc)
+                try:
+                    self.assertIsInstance(dm.mac_window, MacWindow)
+                    self.assertIsNone(dm.hwnd_window)
+                    self.assertIsNotNone(dm.mac_window.mute_option)
+                    self.assertEqual(
+                        dm.mac_window.validate_mute_config,
+                        dm.mac_window.mute_option.validator,
+                    )
+
+                    dm.mac_window.game_pid = 4242
+                    dm.mac_window.visible = True
+                    with patch.object(dm.mac_window, 'is_frontmost', return_value=False):
+                        ok, err = dm.mac_window.mute_option.validator('Mute Game while in Background', True)
+                        self.assertTrue(ok)
+                        self.assertIsNone(err)
+                        mock_mute.assert_called_with(4242, 1)
+
+                        ok, err = dm.mac_window.mute_option.validator('Mute Game while in Background', False)
+                        self.assertTrue(ok)
+                        self.assertIsNone(err)
+                        mock_mute.assert_called_with(4242, 0)
+                finally:
+                    exit_event.set()
+                    dm.close()
+
+
+class TestMacOSWWTaskBehaviors(unittest.TestCase):
+    def test_open_f2_book_darwin_fn_f2_and_16_10_coords(self):
+        from src.task.BaseWWTask import BaseWWTask
+
+        task = BaseWWTask.__new__(BaseWWTask)
+        task.key_config = {'Guidebook Key': 'f2'}
+        task._executor = SimpleNamespace(method=SimpleNamespace(width=1680, height=1050))
+        task.reset_to_false = MagicMock()
+        task.ensure_main = MagicMock()
+        task.log_info = MagicMock()
+        task.log_error = MagicMock()
+        task.tr = lambda s: s
+        task.in_team_and_world = MagicMock(return_value=True)
+        task.send_key = MagicMock()
+        task.send_key_down = MagicMock()
+        task.send_key_up = MagicMock()
+        task.sleep = MagicMock()
+        task.click_relative = MagicMock()
+        fake_box = object()
+        task.wait_book = MagicMock(return_value=fake_box)
+        task.click_box = MagicMock()
+
+        with patch('src.task.BaseWWTask.sys.platform', 'darwin'):
+            result = task.openF2Book('gray_book_boss', select_tab=False)
+
+        self.assertIs(result, fake_box)
+        sent_keys = [c.args[0] for c in task.send_key.call_args_list]
+        self.assertEqual(['f2', 'fn+f2'], sent_keys)
+        expected_x = max(0.65, min(0.9, 1.0 - (0.409 / (1680 / 1050))))
+        self.assertAlmostEqual(expected_x, task.click_relative.call_args.args[0], places=5)
+        self.assertAlmostEqual(0.05, task.click_relative.call_args.args[1], places=5)
+
+    def test_ww_one_time_task_activates_mac_interaction(self):
+        import src.task.WWOneTimeTask as ww_one_time
+
+        class _FakeMacInteraction:
+            def __init__(self):
+                self.activated = False
+
+            def activate(self):
+                self.activated = True
+
+        fake_interaction = _FakeMacInteraction()
+
+        class _Dummy(ww_one_time.WWOneTimeTask):
+            def __init__(self):
+                self.executor = SimpleNamespace(
+                    get_task_by_class=lambda _cls: SimpleNamespace(run=lambda: None),
+                    interaction=fake_interaction,
+                )
+
+            def sleep(self, _secs):
+                pass
+
+        with patch.object(ww_one_time, 'MacInteraction', _FakeMacInteraction):
+            _Dummy().run()
+        self.assertTrue(fake_interaction.activated)
+
+    def test_combat_check_non_windows_cursor_fallback(self):
+        if sys.platform == 'win32':
+            self.skipTest('Non-Windows cursor fallback test')
+        from src.combat import CombatCheck
+
+        with patch('ok.util.cursor.get_cursor_pos', return_value=(111, 222)) as mock_get, \
+                patch('ok.util.cursor.set_cursor_pos') as mock_set:
+            self.assertEqual((111, 222), CombatCheck.win32api.GetCursorPos())
+            CombatCheck.win32api.SetCursorPos((333, 444))
+            mock_get.assert_called_once()
+            mock_set.assert_called_once_with(333, 444)
+
+    def test_multi_account_tasks_safe_on_non_windows(self):
+        from src.task.MultiAccountConfigTask import MultiAccountConfigTask
+        from src.task.MultiAccountDailyTask import MultiAccountDailyTask
+
+        if sys.platform != 'win32':
+            import src.task.MultiAccountConfigTask as mact
+            import src.task.MultiAccountDailyTask as madt
+            self.assertIsNone(mact.win32api)
+            self.assertIsNone(madt.win32con)
+            self.assertIsNone(madt.win32gui)
+            self.assertIsNone(madt.win32process)
+            self.assertIsNone(madt._SendMessageW)
+
+        fake_executor = MagicMock()
+        fake_executor.config_folder = tempfile.gettempdir()
+        fake_executor.global_config = MagicMock()
+        fake_executor.global_config.get_config.return_value = {}
+        daily = MultiAccountDailyTask(executor=fake_executor, app=MagicMock())
+        cfg_task = MultiAccountConfigTask(executor=fake_executor, app=MagicMock())
+        self.assertIsNotNone(daily)
+        self.assertIsNotNone(cfg_task)
+
+
+class TestQtV3UISmoke(unittest.TestCase):
+    def test_construct_and_teardown_v3_widgets(self):
+        _get_or_create_qapp()
+        from ok import og
+        from ok.ui.qt.debug.diagnosis_page import DiagnosisPage
+        from ok.ui.qt.settings.settings_page import SettingsPage
+        from ok.ui.qt.shell.connection import ConnectionPopover
+        from ok.ui.qt.shell.run_bar import RunBar
+        from ok.util.config import Config
+        from ok.util.GlobalConfig import GlobalConfig
+        from PySide6.QtWidgets import QWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir, patch.object(Config, 'config_folder', tmpdir):
+            gc = GlobalConfig(config['global_configs'])
+            old_executor = getattr(og, 'executor', None)
+            old_dm = getattr(og, 'device_manager', None)
+            old_app = getattr(og, 'app', None)
+            old_config = getattr(og, 'config', None)
+
+            fake_dm = MagicMock()
+            fake_dm.get_devices.return_value = []
+            fake_dm.get_preferred_device.return_value = {
+                'nick': 'Wuthering Waves',
+                'device': 'macos',
+                'connected': False,
+                'width': 1280,
+                'height': 720,
+                'resolution': '1280x720',
+                'ime': None,
+            }
+            fake_dm.capture_method = None
+            fake_dm.interaction = None
+            fake_dm.config = {'preferred': None, 'capture': None, 'interaction': None}
+            fake_dm.available_capture_methods.return_value = ['MacCapture']
+            fake_dm.available_interaction_methods.return_value = ['Mac']
+
+            fake_executor = MagicMock()
+            fake_executor.global_config = gc
+            fake_executor.basic_options = gc.get_config(basic_config_option)
+            fake_executor.config = config
+            fake_executor.device_manager = fake_dm
+            fake_executor.current_task = None
+            fake_executor.current_job = None
+            fake_executor.paused = True
+            fake_executor.get_all_tasks.return_value = []
+            fake_executor.get_task_queue.return_value = []
+            fake_executor.get_scheduled_tasks.return_value = []
+
+            og.executor = fake_executor
+            og.device_manager = fake_dm
+            og.config = config
+
+            from ok.util.handler import ExitEvent
+            exit_event = ExitEvent()
+            parent = QWidget()
+            widgets = []
+            try:
+                popover = ConnectionPopover(parent)
+                widgets.append(popover)
+                run_bar = RunBar(exit_event, parent)
+                widgets.append(run_bar)
+                diagnosis = DiagnosisPage(exit_event, debug=True, parent=parent)
+                widgets.append(diagnosis)
+                settings = SettingsPage(parent)
+                widgets.append(settings)
+                self.assertTrue(
+                    any(section.has_key('Mute Game while in Background') for section in settings.sections),
+                    'SettingsPage must expose "Mute Game while in Background"',
+                )
+            finally:
+                exit_event.set()
+                for w in reversed(widgets):
+                    timer = getattr(w, 'timer', None)
+                    if timer is not None:
+                        timer.stop()
+                    w.close()
+                    w.deleteLater()
+                parent.close()
+                parent.deleteLater()
+                og.executor = old_executor
+                og.device_manager = old_dm
+                og.app = old_app
+                og.config = old_config
+
+
+if __name__ == '__main__':
+    unittest.main()

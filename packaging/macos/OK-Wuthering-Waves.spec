@@ -154,5 +154,6 @@ app = BUNDLE(
         'NSRequiresAquaSystemAppearance': 'False',
         'NSScreenCaptureUsageDescription': '需要屏幕录制权限以捕获游戏画面进行图像识别和分析。',
         'NSAccessibilityUsageDescription': '需要辅助功能权限以模拟键盘和鼠标操作。',
+        'NSAudioCaptureUsageDescription': '需要在后台运行游戏时自动静音游戏音频。',
     },
 )
