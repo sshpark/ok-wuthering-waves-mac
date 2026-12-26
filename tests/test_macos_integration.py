@@ -286,7 +286,8 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
             'garden_confirm', 'garden_continue_game', 'garden_unpause', 'garden_get_gold',
             'garden_get_purple', 'garden_not_interested_confirm',
             'garden_not_interested', 'a_garden_back',
-            'garden_new_stage', 'a_garden_restart', 'garden_shop_buy', 'garden_tip_close',
+            'garden_new_stage', 'a_garden_restart', 'garden_shop_buy', 'garden_shop_close',
+            'garden_tip_close', 'the_garden_max',
         ):
             self.assertIn(name, vcenter)
         for name in ('garden_start_game', 'garden_get_skip', 'garden_get_confirm_gray'):
@@ -374,6 +375,25 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         task.find_best_garden_feature()
         task.find_feature.assert_any_call('garden_confirm')
         task.find_feature.assert_any_call('garden_not_interested', vertical_variance=0.4)
+
+    def test_garden_find_best_skips_card_rarity_corners(self):
+        from ok import Box
+        from src.task.GardenTask import GardenTask
+
+        task = GardenTask.__new__(GardenTask)
+        task.garden_features = ['garden_get_gold', 'garden_get_purple', 'garden_shop_close']
+        task.garden_priority_features = []
+        task.feature_exists = MagicMock(return_value=True)
+        task.out_of_ratio = MagicMock(return_value=True)
+        purple = Box(1207, 251, 30, 30, confidence=0.98, name='garden_get_purple')
+        close = Box(1256, 108, 30, 30, confidence=0.96, name='garden_shop_close')
+        task.find_feature = MagicMock(side_effect=lambda name, **_kw: [purple] if name == 'garden_get_purple' else [close])
+
+        best = task.find_best_garden_feature()
+        self.assertIs(best, close)
+        searched = [call.args[0] for call in task.find_feature.call_args_list]
+        self.assertNotIn('garden_get_gold', searched)
+        self.assertNotIn('garden_get_purple', searched)
 
     def test_do_walk_to_box_recenters_when_x_drifts_far(self):
         from ok import Box

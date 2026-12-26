@@ -116,7 +116,12 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
         for feature_name in self.garden_features:
             if not self.feature_exists(feature_name):
                 continue
-            if feature_name == 'garden_get_confirm_gray' or feature_name == 'garden_not_interested_confirm':
+            if feature_name in (
+                'garden_get_confirm_gray',
+                'garden_not_interested_confirm',
+                'garden_get_gold',
+                'garden_get_purple',
+            ):
                 continue
             if feature_name == 'garden_not_interested':
                 matches.extend(self.find_feature(feature_name, vertical_variance=0.4))
