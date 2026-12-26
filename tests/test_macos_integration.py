@@ -396,6 +396,7 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         self.assertNotIn('garden_get_purple', searched)
 
     def test_garden_get_skip_clicks_card_body_and_falls_back_to_skip(self):
+        import numpy as np
         from ok import Box
         from src.task.GardenTask import GardenTask
 
@@ -406,35 +407,99 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         task.tr = lambda s: s
         task.out_of_ratio = MagicMock(return_value=True)
         task.click = MagicMock()
+        task.click_relative = MagicMock()
         task._click_garden_box = MagicMock()
 
         skip_box = Box(785, 789, 50, 63, name='garden_get_skip')
-        gold_box = Box(829, 202, 28, 58, name='garden_get_gold')
-        task.find_one = MagicMock(side_effect=lambda name, **_kw: gold_box if name == 'garden_get_gold' else None)
+        gold_box = Box(829, 202, 28, 58, confidence=0.92, name='garden_get_gold')
+        bg_purple = Box(94, 159, 50, 61, confidence=0.883, name='garden_get_purple')
 
+        # 1) Valid gold match inside card header region clicks portrait/header band (cy + 0.04*h)
+        task.find_feature = MagicMock(side_effect=lambda name, **_kw: [gold_box] if name == 'garden_get_gold' else [])
         ret = task._handle_garden_get_skip(skip_box, 1)
         self.assertEqual(1, ret)
         expected_x = gold_box.center()[0] - int(gold_box.width * 1.5)
-        expected_y = gold_box.center()[1] + int(982 * 0.18)
+        expected_y = gold_box.center()[1] + int(982 * 0.04)
         task.click.assert_called_once_with(expected_x, expected_y, after_sleep=1)
         task._click_garden_box.assert_called_once_with('garden_get_confirm_gray')
 
-        # Fallback when neither gold nor purple matches clicks card body center (0.5, 0.42)
+        # 2) Far-left blurred background false positive for purple is rejected -> clicks card 2 slot
         task.click.reset_mock()
+        task.click_relative.reset_mock()
         task._click_garden_box.reset_mock()
-        task.find_one = MagicMock(return_value=None)
+        task.find_feature = MagicMock(side_effect=lambda name, **_kw: [bg_purple] if name == 'garden_get_purple' else [])
         ret = task._handle_garden_get_skip(skip_box, 1)
         self.assertEqual(1, ret)
-        task.click.assert_called_once_with(0.5, 0.42, after_sleep=1)
+        task.click.assert_not_called()
+        task.click_relative.assert_called_once_with(*GardenTask.GARDEN_CARD_SLOTS[1], hcenter=True, vcenter=True, after_sleep=1)
         task._click_garden_box.assert_called_once_with('garden_get_confirm_gray')
 
-        # After 2 failed confirms (retry 3), click skip directly and reset counter
+        # 3) BGR color sanity rejects blue-header gold & grey-bg purple, accepts true gold/purple
+        frame = np.zeros((982, 1512, 3), dtype=np.uint8)
+        blue_box = Box(359, 207, 28, 47, confidence=0.83, name='garden_get_gold')
+        grey_box = Box(354, 201, 50, 61, confidence=0.86, name='garden_get_purple')
+        true_gold = Box(490, 207, 28, 47, confidence=0.81, name='garden_get_gold')
+        true_purple = Box(1100, 201, 50, 61, confidence=0.82, name='garden_get_purple')
+        frame[207:254, 359:387] = (230, 180, 120)     # blue card header
+        frame[201:262, 354:404] = (175, 175, 175)     # grey background
+        frame[207:254, 490:518] = (110, 204, 248)     # true gold header
+        frame[201:262, 1100:1150] = (225, 156, 197)   # true purple header
+        task._executor.frame = frame
+        self.assertFalse(task._is_valid_card_rarity_match(blue_box, 'gold'))
+        self.assertFalse(task._is_valid_card_rarity_match(grey_box, 'purple'))
+        self.assertTrue(task._is_valid_card_rarity_match(true_gold, 'gold'))
+        self.assertTrue(task._is_valid_card_rarity_match(true_purple, 'purple'))
+        del task._executor.frame
+
+        # 4) Retry 2 tries card 1 slot instead of re-clicking the same card
         task.click.reset_mock()
+        task.click_relative.reset_mock()
+        task._click_garden_box.reset_mock()
+        ret = task._handle_garden_get_skip(skip_box, 2)
+        self.assertEqual(2, ret)
+        task.click_relative.assert_called_once_with(*GardenTask.GARDEN_CARD_SLOTS[0], hcenter=True, vcenter=True, after_sleep=1)
+        task._click_garden_box.assert_called_once_with('garden_get_confirm_gray')
+
+        # 5) After 2 failed confirms (retry 3), click skip directly and reset counter
+        task.click.reset_mock()
+        task.click_relative.reset_mock()
         task._click_garden_box.reset_mock()
         ret = task._handle_garden_get_skip(skip_box, 3)
         self.assertEqual(0, ret)
         task.click.assert_called_once_with(skip_box, after_sleep=1)
         task._click_garden_box.assert_not_called()
+
+    def test_garden_shop_buys_relics_and_echoes_then_closes(self):
+        from ok import Box
+        from src.task.GardenTask import GardenTask
+
+        task = GardenTask.__new__(GardenTask)
+        task.out_of_ratio = MagicMock(return_value=True)
+        task.click_relative = MagicMock()
+        task.click = MagicMock()
+        task.log_info = MagicMock()
+        task.tr = lambda s: s
+
+        buy_box = Box(1102, 612, 34, 75, confidence=0.99, name='garden_shop_buy')
+        close_box = Box(1256, 108, 30, 29, confidence=0.96, name='garden_shop_close')
+        buy_seq = [buy_box, None, buy_box, None, None, None]
+        task.find_one = MagicMock(side_effect=lambda name, **_kw: buy_seq.pop(0) if name == 'garden_shop_buy' else close_box)
+
+        task._handle_garden_shop()
+        self.assertEqual(len(GardenTask.GARDEN_SHOP_SLOTS), task.click_relative.call_count)
+        self.assertEqual(
+            GardenTask.GARDEN_SHOP_SLOTS[0],
+            task.click_relative.call_args_list[0].args,
+        )
+        self.assertEqual([buy_box, buy_box, close_box], [c.args[0] for c in task.click.call_args_list])
+
+        # Stops early when shop closes / overlay replaces shop mid-loop
+        task.click_relative.reset_mock()
+        task.click.reset_mock()
+        task.find_one = MagicMock(side_effect=lambda name, **_kw: buy_box if name == 'garden_shop_buy' else None)
+        task._handle_garden_shop()
+        self.assertEqual(1, task.click_relative.call_count)
+        task.click.assert_called_once_with(buy_box, after_sleep=0.6)
 
     def test_do_walk_to_box_recenters_when_x_drifts_far(self):
         from ok import Box

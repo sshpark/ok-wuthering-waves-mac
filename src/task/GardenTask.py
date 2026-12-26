@@ -1,5 +1,6 @@
 import re
 
+import numpy as np
 
 from ok import Logger, run_task
 from config import config
@@ -13,6 +14,13 @@ logger = Logger.get_logger(__name__)
 
 class GardenTask(WWOneTimeTask, BaseWWTask):
     GARDEN_TARGET_POINTS = re.compile('6000')
+    # Card header/portrait centers (above description hyperlinks) for cards 1–3
+    GARDEN_CARD_SLOTS = ((0.268, 0.246), (0.503, 0.246), (0.737, 0.246))
+    # Shop slot coordinates: relics (slots 4, 5, 3) first, then echoes (slots 0, 1, 2)
+    GARDEN_SHOP_SLOTS = (
+        (0.516, 0.322), (0.595, 0.322), (0.437, 0.322),
+        (0.198, 0.322), (0.278, 0.322), (0.357, 0.322),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -53,6 +61,9 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
                     not_interested = self.find_feature('garden_not_interested', vertical_variance=0.4)
                     self.click(not_interested[-1], after_sleep=1)
                     self._click_garden_box('garden_not_interested_confirm')
+                    continue
+                elif target.name == 'garden_shop_buy':
+                    self._handle_garden_shop()
                     continue
                 elif target.name == 'garden_start_game':
                     # At Garden Entrance, choose blessing1
@@ -98,9 +109,39 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
         text = " ".join(str(getattr(box, "name", box)) for box in texts)
         return text.count(self.GARDEN_TARGET_POINTS.pattern) != 1
 
+    def _is_valid_card_rarity_match(self, box, rarity):
+        cx, cy = box.center()
+        if not (0.16 * self.width <= cx <= 0.85 * self.width and 0.15 * self.height <= cy <= 0.35 * self.height):
+            return False
+        frame = getattr(self, 'frame', None)
+        if isinstance(frame, np.ndarray) and frame.ndim == 3 and frame.shape[2] >= 3:
+            fh, fw = frame.shape[:2]
+            x1 = max(0, min(fw, int(box.x)))
+            y1 = max(0, min(fh, int(box.y)))
+            x2 = max(x1 + 1, min(fw, int(box.x + box.width)))
+            y2 = max(y1 + 1, min(fh, int(box.y + box.height)))
+            patch = frame[y1:y2, x1:x2]
+            if patch.size == 0:
+                return False
+            b, g, r = (float(patch[:, :, c].mean()) for c in range(3))
+            if rarity == 'gold':
+                return r > 170 and g > 135 and b < 140
+            if rarity == 'purple':
+                return r > g + 8 and b > g
+        return True
+
+    def _find_garden_card_match(self, feature_name, rarity):
+        v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
+        boxes = self.find_feature(feature_name, horizontal_variance=0.9, **v_kw) or []
+        valid = [b for b in boxes if self._is_valid_card_rarity_match(b, rarity)]
+        return max(valid, key=lambda b: b.confidence, default=None)
+
     def _click_garden_card(self, box):
-        x = max(0, box.center()[0] - int(box.width * 1.5))
-        y = min(self.height - 1, box.center()[1] + int(self.height * 0.18))
+        min_x = int(self.width * 0.18)
+        max_x = int(self.width * 0.82)
+        x = max(min_x, min(max_x, box.center()[0] - int(box.width * 1.5)))
+        # Click inside the top portrait/header band to avoid underlined glossary links in card text
+        y = min(self.height - 1, box.center()[1] + int(self.height * 0.04))
         self.click(x, y, after_sleep=1)
 
     def _handle_garden_get_skip(self, target, consecutive_retries):
@@ -110,15 +151,33 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
             return 0
         self.sleep(1)
         self.log_info(self.tr('click garden_get_confirm'))
-        v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
-        if gold := self.find_one('garden_get_gold', horizontal_variance=0.9, **v_kw):
-            self._click_garden_card(gold)
-        elif purple := self.find_one('garden_get_purple', horizontal_variance=0.9, **v_kw):
-            self._click_garden_card(purple)
+        if consecutive_retries == 1:
+            if gold := self._find_garden_card_match('garden_get_gold', 'gold'):
+                self._click_garden_card(gold)
+            elif purple := self._find_garden_card_match('garden_get_purple', 'purple'):
+                self._click_garden_card(purple)
+            else:
+                self.click_relative(*self.GARDEN_CARD_SLOTS[1], hcenter=True, vcenter=True, after_sleep=1)
         else:
-            self.click(0.5, 0.42, after_sleep=1)
+            # Retry 2: try a different card slot instead of re-clicking the same spot
+            self.click_relative(*self.GARDEN_CARD_SLOTS[0], hcenter=True, vcenter=True, after_sleep=1)
         self._click_garden_box('garden_get_confirm_gray')
         return consecutive_retries
+
+    def _handle_garden_shop(self):
+        v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
+        for rx, ry in self.GARDEN_SHOP_SLOTS:
+            self.click_relative(rx, ry, hcenter=True, vcenter=True, after_sleep=0.35)
+            if buy := self.find_one('garden_shop_buy', **v_kw):
+                self.log_info(self.tr('click {name} {confidence:.3f}').format(
+                    name=buy.name, confidence=buy.confidence))
+                self.click(buy, after_sleep=0.6)
+            if not self.find_one('garden_shop_close', **v_kw):
+                return
+        if close := self.find_one('garden_shop_close', **v_kw):
+            self.log_info(self.tr('click {name} {confidence:.3f}').format(
+                name=close.name, confidence=close.confidence))
+            self.click(close, after_sleep=1)
 
     def _click_garden_box(self, name):
         box = self.find_one(name, vertical_variance=0.08) if self.out_of_ratio() else None
