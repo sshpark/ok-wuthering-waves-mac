@@ -1,4 +1,5 @@
 """Cloud-only cursor styling and camera input on the browser capture loop."""
+import sys
 import threading
 
 from ok import Logger, og
@@ -95,9 +96,10 @@ class CloudCursor:
 
 
 def monitor_cloud_cursor(exit_event):
-    if exit_event is not None:
-        threading.Thread(target=CloudCursor().watch, args=(exit_event,),
-                         name='CloudCursorWatch', daemon=True).start()
+    if exit_event is None or sys.platform != 'win32':
+        return
+    threading.Thread(target=CloudCursor().watch, args=(exit_event,),
+                     name='CloudCursorWatch', daemon=True).start()
 
 
 def middle_click_in_place(task, down_time=0.02):

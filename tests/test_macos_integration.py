@@ -215,6 +215,14 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         self.assertIsNotNone(daily)
         self.assertIsNotNone(cfg_task)
 
+    def test_monitor_cloud_cursor_skipped_on_non_windows(self):
+        from src import cloud_input
+
+        with patch.object(cloud_input.sys, 'platform', 'darwin'), \
+                patch.object(cloud_input.threading, 'Thread') as mock_thread:
+            cloud_input.monitor_cloud_cursor(threading.Event())
+        mock_thread.assert_not_called()
+
 
 class TestQtV3UISmoke(unittest.TestCase):
     def test_construct_and_teardown_v3_widgets(self):
