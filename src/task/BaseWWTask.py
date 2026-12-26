@@ -37,6 +37,12 @@ UPDATE_CONFIRM = re.compile(r'^(确认|確認|确定|確定|Confirm|OK)$', re.IG
 RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
 GARDEN_SAVE_LEAVE_TEXT = re.compile(r'暂离并保存|暫離並保存|Save\s*&\s*Leave|Temporarily', re.I)
 GARDEN_BLESSING_TITLE = re.compile(r'幻梦祝福|幻夢祝福|Dream.*Blessing', re.I)
+CONTINUE_PROMPT_PATTERN = re.compile(
+    r'点击(?:任意)?空白处(?:继续|关闭)|點擊(?:任意)?空白處(?:繼續|關閉)|'
+    r'(?:click|tap)\s+(?:anywhere|(?:the\s+)?blank\s+(?:area|space))\s+to\s+(?:continue|close)|'
+    r'(?:click|tap)\s+to\s+continue',
+    re.IGNORECASE,
+)
 # 云游戏网页弹窗, 如 【云服务错误：1020】检测到您已长时间未进行操作，已和服务器断开连接。
 # 1020 弹窗按钮是"退出游戏", 4012 只有"确定"; 两者都会回到云游戏首页。
 CLOUD_DISCONNECT_TEXTS = re.compile(r'云服务错误|服务器断开|断开连接')
