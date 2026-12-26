@@ -155,6 +155,45 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         self.assertAlmostEqual(expected_x, task.click_relative.call_args.args[0], places=5)
         self.assertAlmostEqual(0.05, task.click_relative.call_args.args[1], places=5)
 
+    def test_open_boss_book_scales_y_for_taller_aspect_ratios(self):
+        from src.task.BaseWWTask import BaseWWTask
+
+        def make_task(w, h):
+            t = BaseWWTask.__new__(BaseWWTask)
+            t._executor = SimpleNamespace(method=SimpleNamespace(width=w, height=h))
+            t.log_info = MagicMock()
+            t.tr = lambda s: s
+            t.sleep = MagicMock()
+            t.click_relative = MagicMock()
+            return t
+
+        # 16:9 keeps exact upstream coordinates and mengyan scroll click
+        t16_9 = make_task(1920, 1080)
+        t16_9.open_boss_book('wuyin')
+        self.assertAlmostEqual(0.73, t16_9.click_relative.call_args.args[1], places=5)
+        t16_9.click_relative.reset_mock()
+        t16_9.open_boss_book('canxiang')
+        self.assertAlmostEqual(0.83, t16_9.click_relative.call_args.args[1], places=5)
+        t16_9.click_relative.reset_mock()
+        t16_9.open_boss_book('mengyan')
+        self.assertEqual(2, t16_9.click_relative.call_count)
+        self.assertAlmostEqual(0.882, t16_9.click_relative.call_args_list[0].args[1], places=5)
+        self.assertAlmostEqual(0.86, t16_9.click_relative.call_args_list[1].args[1], places=5)
+
+        # 1512x982 (MacBook 14" 15.4:10) and 1920x1200 (16:10) scale sidebar y downward
+        for w, h in ((1512, 982), (1920, 1200)):
+            y_scale = (w * 9 / 16) / h
+            t = make_task(w, h)
+            t.open_boss_book('wuyin')
+            self.assertAlmostEqual(0.73 * y_scale, t.click_relative.call_args.args[1], places=5)
+            t.click_relative.reset_mock()
+            t.open_boss_book('canxiang')
+            self.assertAlmostEqual(0.83 * y_scale, t.click_relative.call_args.args[1], places=5)
+            t.click_relative.reset_mock()
+            t.open_boss_book('mengyan')
+            self.assertEqual(1, t.click_relative.call_count)
+            self.assertAlmostEqual(0.95 * y_scale, t.click_relative.call_args.args[1], places=5)
+
     def test_ww_one_time_task_activates_mac_interaction(self):
         import src.task.WWOneTimeTask as ww_one_time
 

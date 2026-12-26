@@ -1175,21 +1175,26 @@ class BaseWWTask(BaseTask):
         self.log_info(self.tr('open_boss_book {name}').format(name=name))
         x = 0.24
         self.sleep(0.4)
+        ratio = (self.width / self.height) if (self.width and self.height) else (16 / 9)
+        y_scale = ((self.width * 9 / 16) / self.height) if (0 < ratio < 1.75) else 1.0
         if name == 'ningsu':
-            y = 0.4
+            y = 0.4 * y_scale
         elif name == 'moni':
-            y = 0.3
+            y = 0.3 * y_scale
         elif name == 'qiangdi':
-            y = 0.49
+            y = 0.49 * y_scale
         elif name == 'wuyin':
-            y = 0.73
+            y = 0.73 * y_scale
         elif name == 'zhange':
-            y = 0.61
+            y = 0.61 * y_scale
         elif name == 'canxiang':
-            y = 0.83
+            y = 0.83 * y_scale
         elif name == 'mengyan':
-            self.click_relative(0.356, 0.882, after_sleep=after_sleep)
-            y = 0.86
+            if y_scale < 1.0:
+                y = 0.95 * y_scale
+            else:
+                self.click_relative(0.356, 0.882, after_sleep=after_sleep)
+                y = 0.86
         else:
             raise Exception(self.tr('unknown_lang {name}').format(name=name))
         self.click_relative(x, y, after_sleep=after_sleep, name=name)
