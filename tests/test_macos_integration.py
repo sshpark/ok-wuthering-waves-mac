@@ -194,6 +194,23 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
             self.assertEqual(1, t.click_relative.call_count)
             self.assertAlmostEqual(0.95 * y_scale, t.click_relative.call_args.args[1], places=5)
 
+    def test_find_treasure_icon_covers_bottom_viewport_on_tall_aspect_ratios(self):
+        from src.task.BaseWWTask import BaseWWTask
+
+        t = BaseWWTask.__new__(BaseWWTask)
+        captured = {}
+
+        def fake_box(x, y, to_x=1, to_y=1, **kwargs):
+            captured['args'] = (x, y, to_x, to_y)
+            captured['kwargs'] = kwargs
+            return 'box'
+
+        t.box_of_screen = fake_box
+        t.find_one = MagicMock(return_value='hit')
+        self.assertEqual('hit', t.find_treasure_icon())
+        self.assertGreaterEqual(captured['args'][3], 0.85)
+        self.assertNotIn('vcenter', captured['kwargs'])
+
     def test_ww_one_time_task_activates_mac_interaction(self):
         import src.task.WWOneTimeTask as ww_one_time
 

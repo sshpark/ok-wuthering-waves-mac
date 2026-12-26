@@ -395,7 +395,7 @@ class BaseWWTask(BaseTask):
         return "w" if delta_y > 0 else "s"
 
     def find_treasure_icon(self):
-        return self.find_one('treasure_icon', box=self.box_of_screen(0.03, 0.1, 0.97, 0.81, hcenter=True, vcenter=True),
+        return self.find_one('treasure_icon', box=self.box_of_screen(0.03, 0.08, 0.97, 0.88, hcenter=True),
                              threshold=0.8,
                              target_height=720)
 
