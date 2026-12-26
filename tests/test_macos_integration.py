@@ -230,6 +230,30 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
             _, y_nvc, _, _, _ = adjust_coordinates(1284, 324, 62, 57, w, h, 1920, 1080, hcenter=True, vcenter=False)
             self.assertEqual(y_nvc, y_vc)
 
+    def test_tacet_result_buttons_are_vcentered(self):
+        from ok.feature.FeatureSet import adjust_coordinates
+        from src.task.TacetTask import TacetTask
+
+        t = TacetTask.__new__(TacetTask)
+        ocr_calls = []
+        t.ocr = lambda *args, **kwargs: (ocr_calls.append(args), [])[1]
+        t.find_rechallenge_button()
+        self.assertEqual(1, len(ocr_calls))
+        self.assertLessEqual(ocr_calls[0][1], 0.78)
+
+        t.wait_until = MagicMock(return_value=None)
+        t.click_relative = MagicMock()
+        t.wait_click_skip_dialog_confirm = MagicMock()
+        t.rechallenge_tacet()
+        t.click_relative.assert_called_once_with(0.640, 0.851, hcenter=True, vcenter=True, after_sleep=0.2)
+
+        # On 1512x982 (15.4:10), vcenter=True maps 0.853 to y=791 (dead-center on 退出副本), vs 857 bottom-anchored
+        should_width = (16 / 9) * 982
+        _, y_vc, _, _, _ = adjust_coordinates(0.365 * should_width, 0.853 * 982, 0, 0, 1512, 982, should_width, 982, hcenter=True, vcenter=True)
+        _, y_bot, _, _, _ = adjust_coordinates(0.365 * should_width, 0.853 * 982, 0, 0, 1512, 982, should_width, 982, hcenter=True, vcenter=False)
+        self.assertEqual(791, y_vc)
+        self.assertEqual(857, y_bot)
+
     def test_ww_one_time_task_activates_mac_interaction(self):
         import src.task.WWOneTimeTask as ww_one_time
 
