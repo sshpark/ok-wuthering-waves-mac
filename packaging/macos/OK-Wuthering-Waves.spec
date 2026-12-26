@@ -19,7 +19,7 @@ added_files = [
 ]
 
 # Collect package data
-for pkg in ['ok', 'qfluentwidgets', 'onnxocr', 'onnxocr_ppocrv5']:
+for pkg in ['ok', 'onnxocr', 'onnxocr_ppocrv6']:
     try:
         added_files += collect_data_files(pkg)
     except Exception as e:
@@ -69,7 +69,7 @@ hidden_imports = [
     'openvino.frontend.onnx',
     'openvino.frontend.onnx.py_onnx_frontend',
     'onnxocr',
-    'onnxocr_ppocrv5',
+    'onnxocr_ppocrv6',
     'cv2',
     'PIL',
     'numpy',
@@ -147,8 +147,8 @@ app = BUNDLE(
         'CFBundleName': 'OK-Wuthering-Waves',
         'CFBundleDisplayName': '鸣潮小助手',
         'CFBundleIdentifier': 'com.okscript.okww',
-        'CFBundleVersion': '3.7.5',
-        'CFBundleShortVersionString': '3.7.5',
+        'CFBundleVersion': '4.0.1',
+        'CFBundleShortVersionString': '4.0.1',
         'NSHighResolutionCapable': 'True',
         'NSSupportsAutomaticGraphicsSwitching': 'True',
         'NSRequiresAquaSystemAppearance': 'False',

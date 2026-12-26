@@ -1,22 +1,8 @@
 import math
-
 import sys
 
-if sys.platform == 'win32':
-    import win32api
-else:
-    class win32api:
-        @staticmethod
-        def GetCursorPos():
-            from ok.util.cursor import get_cursor_pos
-            return get_cursor_pos()
-
-        @staticmethod
-        def SetCursorPos(pos):
-            from ok.util.cursor import set_cursor_pos
-            return set_cursor_pos(*pos)
-
 from ok import TriggerTask, Logger
+from src.task.task_icons import task_icon
 
 logger = Logger.get_logger(__name__)
 
@@ -28,6 +14,7 @@ class MouseResetTask(TriggerTask):
         self.default_config = {'_enabled': True}
         self.trigger_interval = 10
         self.name = "🖱️ Prevent Wuthering Waves from moving the mouse"
+        self.icon = task_icon('settings')
         self.description = "Turn on if you mouse jumps around"
         self.mouse_pos = None
 
@@ -49,7 +36,15 @@ class MouseResetTask(TriggerTask):
         if not self.enabled or self.is_browser():
             return
         try:
-            current_position = win32api.GetCursorPos()
+            if sys.platform == 'win32' or 'win32api' in sys.modules:
+                import win32api
+                current_position = win32api.GetCursorPos()
+                set_pos = lambda pos: win32api.SetCursorPos(pos)
+            else:
+                from ok.util.cursor import get_cursor_pos, set_cursor_pos
+                current_position = get_cursor_pos()
+                set_pos = lambda pos: set_cursor_pos(*pos)
+
             if self.mouse_pos and self.hwnd and self.hwnd.exists and not self.hwnd.visible and self.executor.interaction and self.executor.interaction.capture:
                 center_pos = self.executor.interaction.capture.get_abs_cords(self.width_of_screen(0.5),
                                                                              self.height_of_screen(0.5))
@@ -63,7 +58,7 @@ class MouseResetTask(TriggerTask):
                 )
                 if distance > 200 and close_to_center:
                     logger.info(f'move mouse back {self.mouse_pos}')
-                    win32api.SetCursorPos(self.mouse_pos)
+                    set_pos(self.mouse_pos)
                     self.mouse_pos = self.mouse_pos
                     self.post_mouse_reset(1)
                     return

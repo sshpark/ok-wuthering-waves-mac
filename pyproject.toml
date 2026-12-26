@@ -7,23 +7,30 @@ name = "ok-ww"
 version = "0.0.1"
 requires-python = ">=3.11"
 dependencies = [
-    "ok-script[ocr,qt]>=2.0.8",
-    "onnxocr-ppocrv5>=0.0.20",
-    "openvino",
-    "opencv-python",
-    "pyappify>=1.0.13"
+    "dulwich==1.2.21",
+    "mcp==2.3.0",
+    "ok-script[ocr,qt]==3.0.34",
+    "ok-pyside-minimal==6.12.0.post2",
+    "onnxocr-ppocrv6>=0.0.1",
+    "ok-opencv-minimal==5.1.0.95; sys_platform == 'win32'",
+    "opencv-python; sys_platform != 'win32'",
+    "OpenCC==1.2.0",
+    "openvino-minimal==2026.5.1; sys_platform != 'darwin'",
+    "openvino; sys_platform == 'darwin'",
+    "pyappify[standalone]==1.0.30"
 ]
 
 [project.optional-dependencies]
 dev = [
     "polib",
     "pytest",
+    "PyYAML==6.0.3",
 ]
 docs = [
     "mkdocs-material>=9.5,<10",
 ]
 web-test = [
-    "ok-script[web]==2.0.8",
+    "ok-script==3.0.34",
 ]
 
 [tool.pytest.ini_options]
