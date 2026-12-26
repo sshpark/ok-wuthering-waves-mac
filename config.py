@@ -223,8 +223,8 @@ config = {
         'vcenter_features': [
             'monthly_card', 'skip_dialog_check', 'claim_stamina_sign', 'gem_add_stamina',
             'garden_confirm', 'garden_continue_game', 'garden_unpause', 'garden_get_gold',
-            'garden_get_purple', 'garden_get_skip', 'garden_not_interested_confirm',
-            'garden_not_interested', 'a_garden_back', 'garden_get_confirm_gray',
+            'garden_get_purple', 'garden_not_interested_confirm',
+            'garden_not_interested', 'a_garden_back',
             'garden_new_stage', 'a_garden_restart', 'garden_shop_buy', 'garden_tip_close',
         ],
         'hcenter_features': ['monthly_card', 'suisui_forte3', 'message_dialog', 'claim_stamina_sign',

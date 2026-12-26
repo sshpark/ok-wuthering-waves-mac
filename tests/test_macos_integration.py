@@ -284,12 +284,13 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         vcenter = config['template_matching']['vcenter_features']
         for name in (
             'garden_confirm', 'garden_continue_game', 'garden_unpause', 'garden_get_gold',
-            'garden_get_purple', 'garden_get_skip', 'garden_not_interested_confirm',
-            'garden_not_interested', 'a_garden_back', 'garden_get_confirm_gray',
+            'garden_get_purple', 'garden_not_interested_confirm',
+            'garden_not_interested', 'a_garden_back',
             'garden_new_stage', 'a_garden_restart', 'garden_shop_buy', 'garden_tip_close',
         ):
             self.assertIn(name, vcenter)
-        self.assertNotIn('garden_start_game', vcenter)
+        for name in ('garden_start_game', 'garden_get_skip', 'garden_get_confirm_gray'):
+            self.assertNotIn(name, vcenter)
 
     def test_ww_one_time_task_activates_mac_interaction(self):
         import src.task.WWOneTimeTask as ww_one_time
