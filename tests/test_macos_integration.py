@@ -211,6 +211,25 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         self.assertGreaterEqual(captured['args'][3], 0.85)
         self.assertNotIn('vcenter', captured['kwargs'])
 
+    def test_claim_stamina_modal_features_are_vcentered(self):
+        from ok.feature.FeatureSet import adjust_coordinates
+
+        vcenter_features = config['template_matching']['vcenter_features']
+        self.assertIn('claim_stamina_sign', vcenter_features)
+        self.assertIn('gem_add_stamina', vcenter_features)
+
+        # 1512x982 (15.4:10): vcenter=True shifts claim_stamina_sign down from y=255 to y=321
+        _, y_center, _, _, _ = adjust_coordinates(1284, 324, 62, 57, 1512, 982, 1920, 1080, hcenter=True, vcenter=True)
+        _, y_top, _, _, _ = adjust_coordinates(1284, 324, 62, 57, 1512, 982, 1920, 1080, hcenter=True, vcenter=False)
+        self.assertEqual(321, y_center)
+        self.assertEqual(255, y_top)
+
+        # 16:9 and ultrawide: vcenter is a mathematical no-op
+        for w, h in ((1920, 1080), (2560, 1080)):
+            _, y_vc, _, _, _ = adjust_coordinates(1284, 324, 62, 57, w, h, 1920, 1080, hcenter=True, vcenter=True)
+            _, y_nvc, _, _, _ = adjust_coordinates(1284, 324, 62, 57, w, h, 1920, 1080, hcenter=True, vcenter=False)
+            self.assertEqual(y_nvc, y_vc)
+
     def test_ww_one_time_task_activates_mac_interaction(self):
         import src.task.WWOneTimeTask as ww_one_time
 
