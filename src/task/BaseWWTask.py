@@ -828,7 +828,8 @@ class BaseWWTask(BaseTask):
             self.log_info('Leaving Weekly Garden pause menu via Save & Leave')
             save_btns = self.ocr(0.15, 0.42, 0.45, 0.62, match=GARDEN_SAVE_LEAVE_TEXT)
             if save_btns and isinstance(save_btns[0], Box):
-                self.click(save_btns[0], after_sleep=2)
+                # Click the icon directly above the caption (same row as garden_unpause).
+                self.click(save_btns[0].center()[0], unpause.center()[1], after_sleep=2)
             else:
                 self.click_relative(0.279, 0.462, hcenter=True, vcenter=True, after_sleep=2)
             self._main_esc_count = 0

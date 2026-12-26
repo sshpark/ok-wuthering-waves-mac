@@ -319,12 +319,12 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
             task.click_relative.assert_called_once_with(0.279, 0.462, hcenter=True, vcenter=True, after_sleep=2)
             task.back.assert_not_called()
 
-            # When OCR finds 暂离并保存, click the matched OCR box directly
+            # When OCR finds 暂离并保存, click the icon directly above the caption (same row as garden_unpause)
             save_box = Box(380, 490, 90, 28, name='暂离并保存')
             task.click_relative.reset_mock()
             task.ocr = MagicMock(return_value=[save_box])
             self.assertFalse(task.is_main(esc=True))
-            task.click.assert_called_once_with(save_box, after_sleep=2)
+            task.click.assert_called_once_with(save_box.center()[0], Box(1070, 415, 50, 50).center()[1], after_sleep=2)
             task.click_relative.assert_not_called()
             task.back.assert_not_called()
 
