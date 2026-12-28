@@ -36,6 +36,8 @@ class TestMacOSConfigAndSpec(unittest.TestCase):
         ratios = config['supported_resolution']['ratio']
         self.assertIn('16:9', ratios)
         self.assertIn('16:10', ratios)
+        self.assertNotIn('1512:982', ratios)
+        self.assertIn('1512:982', config['supported_resolution']['allowed_ratio'])
         resize_to = config['supported_resolution']['resize_to']
         for expected in ((2560, 1600), (1920, 1200), (1440, 900), (1280, 800)):
             self.assertIn(expected, resize_to)
