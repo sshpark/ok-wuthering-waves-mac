@@ -765,10 +765,10 @@ class BaseWWTask(BaseTask):
         self.wait_in_team_and_world(time_out=120)
 
     def click_dialog_right_button(self):
-        confirm = self.find_one([
-            Labels.confirm_btn_hcenter_vcenter,
-            Labels.confirm_btn_highlight_hcenter_vcenter,
-        ])
+        confirm = (
+            self.find_one(Labels.confirm_btn_hcenter_vcenter)
+            or self.find_one(Labels.confirm_btn_highlight_hcenter_vcenter)
+        )
         if not confirm:
             raise CannotFindException(self.tr("can't find dialog right button"))
         self.click(confirm, after_sleep=2)
@@ -781,10 +781,10 @@ class BaseWWTask(BaseTask):
         self.wait_in_team_and_world(time_out=120)
 
     def click_dialog_left_button(self) -> Box:
-        cancel = self.find_one([
-            Labels.cancel_button_hcenter_vcenter,
-            Labels.cancel_button_highlight_hcenter_vcenter,
-        ])
+        cancel = (
+            self.find_one(Labels.cancel_button_hcenter_vcenter)
+            or self.find_one(Labels.cancel_button_highlight_hcenter_vcenter)
+        )
         if not cancel:
             raise CannotFindException(self.tr("can't find dialog left button"))
         self.click(cancel, after_sleep=2)
