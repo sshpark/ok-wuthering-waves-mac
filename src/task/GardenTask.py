@@ -40,6 +40,12 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
             "garden_not_interested_confirm",
         ]
 
+    def _is_out_of_ratio(self):
+        try:
+            return bool(self.out_of_ratio())
+        except AttributeError:
+            return False
+
     def run(self):
         WWOneTimeTask.run(self)
         self.ensure_main()
@@ -74,7 +80,7 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
                 self.click(target, after_sleep=1)
             else:
                 consecutive_get_skip = 0
-                res_kw = {'vertical_variance': 0.10} if self.out_of_ratio() else {}
+                res_kw = {'vertical_variance': 0.10} if self._is_out_of_ratio() else {}
                 garden_restart = self.find_one('a_garden_restart', **res_kw)
                 garden_back = self.find_one('a_garden_back', **res_kw)
                 if garden_restart and garden_back:
@@ -184,7 +190,7 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
         return True
 
     def _find_garden_card_match(self, feature_name, rarity):
-        v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
+        v_kw = {'vertical_variance': 0.08} if self._is_out_of_ratio() else {}
         boxes = self.find_feature(feature_name, horizontal_variance=0.9, **v_kw) or []
         valid = [b for b in boxes if self._is_valid_card_rarity_match(b, rarity)]
         return max(valid, key=lambda b: b.confidence, default=None)
@@ -218,7 +224,7 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
         return consecutive_retries
 
     def _handle_garden_shop(self):
-        v_kw = {'vertical_variance': 0.08} if self.out_of_ratio() else {}
+        v_kw = {'vertical_variance': 0.08} if self._is_out_of_ratio() else {}
         for rx, ry in self.GARDEN_SHOP_SLOTS:
             self.click_relative(rx, ry, hcenter=True, vcenter=True, after_sleep=0.35)
             if buy := self.find_one('garden_shop_buy', **v_kw):
@@ -233,14 +239,14 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
             self.click(close, after_sleep=1)
 
     def _click_garden_box(self, name):
-        box = self.find_one(name, vertical_variance=0.08) if self.out_of_ratio() else None
+        box = self.find_one(name, vertical_variance=0.08) if self._is_out_of_ratio() else None
         if not box:
             box = self.get_box_by_name(name)
         self.click(box, after_sleep=1)
 
     def find_best_garden_feature(self):
         matches = []
-        v_var = 0.08 if self.out_of_ratio() else None
+        v_var = 0.08 if self._is_out_of_ratio() else None
         for feature_name in self.garden_features:
             if not self.feature_exists(feature_name):
                 continue

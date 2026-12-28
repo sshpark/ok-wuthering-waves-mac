@@ -406,7 +406,7 @@ class BaseWWTask(BaseTask):
         return "w" if delta_y > 0 else "s"
 
     def find_treasure_icon(self):
-        box = self.box_of_screen(0.03, 0.1, 0.97, 0.81, hcenter=True, vcenter=True)
+        box = self.box_of_screen(0.03, 0.08, 0.97, 0.88, hcenter=True)
         # Downscaling blurs the thin icon when it starts on odd pixels (0.79 instead of 0.99 at 1440p),
         # and a still scene never changes that. Check at full size before reporting it missing.
         return (self.find_one('treasure_icon', box=box, threshold=0.8, target_height=720)
