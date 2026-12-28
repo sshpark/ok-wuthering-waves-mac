@@ -7,6 +7,7 @@ try:
 except ImportError:
     MacInteraction = None
 from src.Labels import Labels
+from src.task import guide_targets as guide
 from src.task.CultivationTask import CultivationTask
 from src.task.FarmEchoTask import FarmEchoTask
 from src.task.ForgeryTask import ForgeryTask
@@ -106,6 +107,10 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         self.add_exit_after_config()
         self.description = "Login, claim monthly card, farm echo, and claim daily reward"
 
+    def post_init(self):
+        super().post_init()
+        guide.install_target_editor(self)
+
     def run(self):
         self.validate_additional_tasks()
 
@@ -123,9 +128,13 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         target = self.config.get('Which to Farm', self.support_tasks[0])
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
         farm_all_nests = AUTO_FARM_NIGHTMARE_NEST in additional_tasks
-        cultivation_task = self.get_task_by_class(CultivationTask) if target == CULTIVATION_TARGET else None
+        # CultivationTask requires Simplified Chinese game UI (game_lang, not app UI locale).
+        cultivation_task = (
+            self.get_task_by_class(CultivationTask)
+            if target == CULTIVATION_TARGET and self.game_lang == 'zh_CN'
+            else None
+        )
         if target == CULTIVATION_TARGET and cultivation_task is None:
-            # CultivationTask is only registered for zh_CN (supported_languages).
             self.log_info(self.tr('Cultivation Target requires Simplified Chinese; farming Tacet Suppression instead.'),
                           notify=True)
             target = self.support_tasks[0]
