@@ -761,17 +761,31 @@ class BaseWWTask(BaseTask):
             self.sleep(0.5)
         return success
 
-    def esc_world_confirm(self, send_esc=True):
-        if send_esc:
-            self.send_key('esc', after_sleep=1)
-        self.click_dialog_right_button()
-        self.wait_in_team_and_world(time_out=120)
-
-    def click_dialog_right_button(self):
-        confirm = (
+    def _find_dialog_right_button(self):
+        return (
             self.find_one(Labels.confirm_btn_hcenter_vcenter)
             or self.find_one(Labels.confirm_btn_highlight_hcenter_vcenter)
         )
+
+    def esc_world_confirm(self, send_esc=True):
+        if send_esc:
+            self.send_key('esc', after_sleep=1)
+            confirm = self.wait_until(
+                self._find_dialog_right_button,
+                time_out=5,
+                post_action=lambda: self.send_key('esc', after_sleep=1),
+                raise_if_not_found=False,
+            )
+            if confirm:
+                self.click(confirm, after_sleep=2)
+            else:
+                self.click_dialog_right_button()
+        else:
+            self.click_dialog_right_button()
+        self.wait_in_team_and_world(time_out=120)
+
+    def click_dialog_right_button(self):
+        confirm = self._find_dialog_right_button()
         if not confirm:
             raise CannotFindException(self.tr("can't find dialog right button"))
         self.click(confirm, after_sleep=2)

@@ -51,8 +51,8 @@ class TestMacOSConfigAndSpec(unittest.TestCase):
         self.assertIn("'NSAudioCaptureUsageDescription'", source)
         self.assertIn("'NSScreenCaptureUsageDescription'", source)
         self.assertIn("'NSAccessibilityUsageDescription'", source)
-        self.assertIn("'CFBundleVersion': '4.0.1'", source)
-        self.assertIn("'CFBundleShortVersionString': '4.0.1'", source)
+        self.assertIn("'CFBundleVersion': '4.0.2'", source)
+        self.assertIn("'CFBundleShortVersionString': '4.0.2'", source)
         self.assertIn('onnxocr_ppocrv6', source)
         self.assertNotIn('qfluentwidgets', source)
 
@@ -604,6 +604,70 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
                 patch.object(cloud_input.threading, 'Thread') as mock_thread:
             cloud_input.monitor_cloud_cursor(threading.Event())
         mock_thread.assert_not_called()
+
+    def test_esc_world_confirm_retries_esc_until_confirm_appears(self):
+        from ok import CannotFindException
+        from src.Labels import Labels
+        from src.task.BaseWWTask import BaseWWTask
+
+        def make_task(find_results):
+            task = BaseWWTask.__new__(BaseWWTask)
+            task.tr = lambda s: s
+            task.send_key = MagicMock()
+            task.click = MagicMock()
+            task.wait_in_team_and_world = MagicMock()
+            responses = list(find_results)
+
+            def fake_find_one(label):
+                if label != Labels.confirm_btn_hcenter_vcenter:
+                    return None
+                return responses.pop(0) if responses else None
+
+            def fake_wait_until(condition, time_out=0, post_action=None, raise_if_not_found=False, **_kwargs):
+                for _ in range(3):
+                    result = condition()
+                    if result:
+                        return result
+                    if post_action is not None:
+                        post_action()
+                return None
+
+            task.find_one = MagicMock(side_effect=fake_find_one)
+            task.wait_until = MagicMock(side_effect=fake_wait_until)
+            return task
+
+        confirm_box = object()
+
+        # Case 1: button present after first esc
+        t1 = make_task([confirm_box])
+        t1.esc_world_confirm(send_esc=True)
+        t1.send_key.assert_called_once_with('esc', after_sleep=1)
+        t1.click.assert_called_once_with(confirm_box, after_sleep=2)
+        t1.wait_in_team_and_world.assert_called_once_with(time_out=120)
+
+        # Case 2: first esc swallowed, second esc brings up confirm button
+        t2 = make_task([None, confirm_box])
+        t2.esc_world_confirm(send_esc=True)
+        self.assertEqual(2, t2.send_key.call_count)
+        for call_args in t2.send_key.call_args_list:
+            self.assertEqual(('esc',), call_args.args)
+            self.assertEqual({'after_sleep': 1}, call_args.kwargs)
+        t2.click.assert_called_once_with(confirm_box, after_sleep=2)
+        t2.wait_in_team_and_world.assert_called_once_with(time_out=120)
+
+        # Case 3: button never appears -> raises CannotFindException without waiting in world
+        t3 = make_task([])
+        with self.assertRaises(CannotFindException):
+            t3.esc_world_confirm(send_esc=True)
+        t3.wait_in_team_and_world.assert_not_called()
+
+        # Case 4: send_esc=False -> no esc / no wait_until, clicks confirm directly
+        t4 = make_task([confirm_box])
+        t4.esc_world_confirm(send_esc=False)
+        t4.send_key.assert_not_called()
+        t4.wait_until.assert_not_called()
+        t4.click.assert_called_once_with(confirm_box, after_sleep=2)
+        t4.wait_in_team_and_world.assert_called_once_with(time_out=120)
 
 
 class TestQtV3UISmoke(unittest.TestCase):
