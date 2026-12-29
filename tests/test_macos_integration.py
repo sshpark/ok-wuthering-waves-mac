@@ -669,6 +669,96 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         t4.click.assert_called_once_with(confirm_box, after_sleep=2)
         t4.wait_in_team_and_world.assert_called_once_with(time_out=120)
 
+    def test_esc_cancel_retries_esc_until_cancel_appears(self):
+        from ok import CannotFindException
+        from src.Labels import Labels
+        from src.task.BaseWWTask import BaseWWTask
+
+        def make_task(find_results):
+            task = BaseWWTask.__new__(BaseWWTask)
+            task.tr = lambda s: s
+            task.send_key = MagicMock()
+            task.click = MagicMock()
+            task.wait_in_team_and_world = MagicMock()
+            responses = list(find_results)
+
+            def fake_find_one(label):
+                if label != Labels.cancel_button_hcenter_vcenter:
+                    return None
+                return responses.pop(0) if responses else None
+
+            def fake_wait_until(condition, time_out=0, post_action=None, raise_if_not_found=False, **_kwargs):
+                for _ in range(3):
+                    result = condition()
+                    if result:
+                        return result
+                    if post_action is not None:
+                        post_action()
+                return None
+
+            task.find_one = MagicMock(side_effect=fake_find_one)
+            task.wait_until = MagicMock(side_effect=fake_wait_until)
+            return task
+
+        cancel_box = object()
+
+        # Case 1: button present after first esc
+        t1 = make_task([cancel_box])
+        t1.esc_cancel(send_esc=True)
+        t1.send_key.assert_called_once_with('esc', after_sleep=1)
+        t1.click.assert_called_once_with(cancel_box, after_sleep=2)
+        t1.wait_in_team_and_world.assert_called_once_with(time_out=120)
+
+        # Case 2: first esc swallowed, second esc brings up cancel button
+        t2 = make_task([None, cancel_box])
+        t2.esc_cancel(send_esc=True)
+        self.assertEqual(2, t2.send_key.call_count)
+        for call_args in t2.send_key.call_args_list:
+            self.assertEqual(('esc',), call_args.args)
+            self.assertEqual({'after_sleep': 1}, call_args.kwargs)
+        t2.click.assert_called_once_with(cancel_box, after_sleep=2)
+        t2.wait_in_team_and_world.assert_called_once_with(time_out=120)
+
+        # Case 3: button never appears -> raises CannotFindException without waiting in world
+        t3 = make_task([])
+        with self.assertRaises(CannotFindException):
+            t3.esc_cancel(send_esc=True)
+        t3.wait_in_team_and_world.assert_not_called()
+
+        # Case 4: send_esc=False -> no esc / no wait_until, clicks cancel directly
+        t4 = make_task([cancel_box])
+        t4.esc_cancel(send_esc=False)
+        t4.send_key.assert_not_called()
+        t4.wait_until.assert_not_called()
+        t4.click.assert_called_once_with(cancel_box, after_sleep=2)
+        t4.wait_in_team_and_world.assert_called_once_with(time_out=120)
+
+    def test_exit_tacet_reward_uses_ocr_with_relative_fallback(self):
+        from src.task.BaseWWTask import EXIT_DOMAIN_TEXT
+        from src.task.TacetTask import TacetTask
+
+        exit_btn = object()
+
+        t_ocr = TacetTask.__new__(TacetTask)
+        t_ocr.ocr = MagicMock(return_value=[exit_btn])
+        t_ocr.wait_until = lambda condition, **kwargs: condition()
+        t_ocr.click = MagicMock()
+        t_ocr.click_relative = MagicMock()
+        t_ocr.exit_tacet_reward()
+        t_ocr.ocr.assert_called_once_with(0.25, 0.76, 0.48, 0.90, match=EXIT_DOMAIN_TEXT)
+        t_ocr.click.assert_called_once_with(exit_btn, after_sleep=0.2)
+        t_ocr.click_relative.assert_not_called()
+
+        t_fb = TacetTask.__new__(TacetTask)
+        t_fb.ocr = MagicMock(return_value=[])
+        t_fb.wait_until = lambda condition, **kwargs: condition()
+        t_fb.click = MagicMock()
+        t_fb.click_relative = MagicMock()
+        t_fb.exit_tacet_reward()
+        t_fb.ocr.assert_called_once_with(0.25, 0.76, 0.48, 0.90, match=EXIT_DOMAIN_TEXT)
+        t_fb.click.assert_not_called()
+        t_fb.click_relative.assert_called_once_with(0.365, 0.853, hcenter=True, vcenter=True)
+
 
 class TestQtV3UISmoke(unittest.TestCase):
     def test_construct_and_teardown_v3_widgets(self):

@@ -48,10 +48,11 @@ class TestTacetDeathReentry(unittest.TestCase):
         task.logs = []
         task.combat_once, task.combat_calls = combat_results(deaths)
         noop = lambda *args, **kwargs: None
-        for name in ('info_incr', 'sleep', 'openF2Book', 'click_relative', 'open_boss_book',
+        for name in ('info_incr', 'sleep', 'openF2Book', 'click', 'click_relative', 'open_boss_book',
                      'click_team_challenge', 'wait_in_team_and_world', 'walk_to_treasure', 'pick_f',
                      'wait_click_skip_dialog_confirm'):
             setattr(task, name, noop)
+        task.wait_until = lambda condition, **kwargs: None
         task.get_stamina = lambda: (120, 0, 120)
         task.teleport_to_tacet = lambda index: task.teleports.append(index)
         task.has_claim_stamina = lambda: True
@@ -91,7 +92,7 @@ class TestTacetDeathReentry(unittest.TestCase):
         task.use_stamina = Mock(side_effect=[(True, 120), (False, 120)])
         task.wait_until = lambda condition, **kwargs: condition()
         rechallenge_button = Mock()
-        task.ocr = Mock(return_value=[rechallenge_button])
+        task.ocr = Mock(side_effect=[[rechallenge_button], []])
         task.click = Mock()
         task.click_relative = Mock()
 

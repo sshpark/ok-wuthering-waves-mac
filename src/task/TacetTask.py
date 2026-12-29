@@ -2,7 +2,7 @@ from ok import Logger
 from ok.task.exceptions import WaitFailedException
 from src.task import guide_targets as guide
 from src.task.BaseCombatTask import BaseCombatTask, CharRevivedException
-from src.task.BaseWWTask import RECHALLENGE_TEXT
+from src.task.BaseWWTask import EXIT_DOMAIN_TEXT, RECHALLENGE_TEXT
 from src.task.WWOneTimeTask import WWOneTimeTask
 from src.task.task_icons import task_icon
 
@@ -126,7 +126,7 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
                 self.info_incr('used stamina', used)
                 self.sleep(4)
                 if not can_continue:
-                    self.click_relative(0.365, 0.853, hcenter=True, vcenter=True)
+                    self.exit_tacet_reward()
                     self.wait_in_team_and_world(time_out=120)
                     return stamina_spent
                 self.rechallenge_tacet()
@@ -155,6 +155,17 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
             # Keep the existing button position for game languages outside the OCR patterns.
             self.click_relative(0.640, 0.851, hcenter=True, vcenter=True, after_sleep=0.2)
         self.wait_click_skip_dialog_confirm()
+
+    def find_exit_button(self):
+        buttons = self.ocr(0.25, 0.76, 0.48, 0.90, match=EXIT_DOMAIN_TEXT)
+        return buttons[0] if buttons else None
+
+    def exit_tacet_reward(self):
+        button = self.wait_until(self.find_exit_button, time_out=3, raise_if_not_found=False)
+        if button:
+            self.click(button, after_sleep=0.2)
+        else:
+            self.click_relative(0.365, 0.853, hcenter=True, vcenter=True)
 
     def not_enough_stamina(self, back=True):
         self.log_info(self.tr('used all stamina'))

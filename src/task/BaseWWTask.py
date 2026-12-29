@@ -35,6 +35,7 @@ UPDATE_ERROR = re.compile(
 UPDATE_RESTART = re.compile(r'游戏即将重启|遊戲即將重啟|game (?:will|is about to) restart', re.IGNORECASE)
 UPDATE_CONFIRM = re.compile(r'^(确认|確認|确定|確定|Confirm|OK)$', re.IGNORECASE)
 RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
+EXIT_DOMAIN_TEXT = re.compile(r'^\s*(?:退出副本|離開副本|离开副本|Exit(?:\s+Domain)?|Leave(?:\s+Domain)?)\s*$', re.IGNORECASE)
 GARDEN_SAVE_LEAVE_TEXT = re.compile(r'暂离并保存|暫離並保存|Save\s*&\s*Leave|Temporarily', re.I)
 GARDEN_BLESSING_TITLE = re.compile(r'幻梦祝福|幻夢祝福|Dream.*Blessing', re.I)
 CONTINUE_PROMPT_PATTERN = re.compile(
@@ -791,17 +792,31 @@ class BaseWWTask(BaseTask):
         self.click(confirm, after_sleep=2)
         return confirm
 
-    def esc_cancel(self, send_esc=True):
-        if send_esc:
-            self.send_key('esc', after_sleep=1)
-        self.click_dialog_left_button()
-        self.wait_in_team_and_world(time_out=120)
-
-    def click_dialog_left_button(self) -> Box:
-        cancel = (
+    def _find_dialog_left_button(self):
+        return (
             self.find_one(Labels.cancel_button_hcenter_vcenter)
             or self.find_one(Labels.cancel_button_highlight_hcenter_vcenter)
         )
+
+    def esc_cancel(self, send_esc=True):
+        if send_esc:
+            self.send_key('esc', after_sleep=1)
+            cancel = self.wait_until(
+                self._find_dialog_left_button,
+                time_out=5,
+                post_action=lambda: self.send_key('esc', after_sleep=1),
+                raise_if_not_found=False,
+            )
+            if cancel:
+                self.click(cancel, after_sleep=2)
+            else:
+                self.click_dialog_left_button()
+        else:
+            self.click_dialog_left_button()
+        self.wait_in_team_and_world(time_out=120)
+
+    def click_dialog_left_button(self) -> Box:
+        cancel = self._find_dialog_left_button()
         if not cancel:
             raise CannotFindException(self.tr("can't find dialog left button"))
         self.click(cancel, after_sleep=2)
