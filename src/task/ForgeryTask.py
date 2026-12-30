@@ -6,6 +6,14 @@ from src.task.task_icons import task_icon
 
 logger = Logger.get_logger(__name__)
 
+FORGERY_NAMES = {
+    1: '午夜的追忆', 2: '午夜的暴雨', 3: '午夜的污羽', 4: '午夜的轰燃', 5: '午夜的低鸣',
+    6: '陨翼云渊', 7: '静灭云渊', 8: '裂斩云渊', 9: '碎蚀云渊', 10: '沉熄云渊',
+    11: '荒萎旧殿', 12: '残照终课', 13: '灾逆旧殿', 14: '虚诞终课', 15: '余烬终课',
+    16: '赦罪庭园', 17: '浸礼海渊', 18: '赞颂庭园',
+    21: '熔毁废都', 22: '旋雾之森', 23: '侵蚀废都', 24: '流月之森', 25: '欲燃之森',
+}
+
 
 class ForgeryTask(DomainTask):
 
@@ -24,7 +32,7 @@ class ForgeryTask(DomainTask):
             'Which Forgery Challenge to Farm': 'The Forgery Challenge number in the F2 list.',
         }
         self.stamina_once = 40
-        self.structure = [5, 5, 5, 5]
+        self.structure = [5, 5, 5, 5, 5]
         self.total_number = sum(self.structure)
         self.material_mat = None
 
@@ -61,13 +69,40 @@ class ForgeryTask(DomainTask):
         self.click_relative(0.75, 0.90, after_sleep=1)
         self.ensure_main()
 
+    def _select_forgery_by_name(self, serial_number):
+        name = FORGERY_NAMES.get(serial_number)
+        if not name or getattr(self, 'game_lang', None) != 'zh_CN':
+            return False
+        for attempt in range(12):
+            matches = self.ocr(0.42, 0.20, 0.65, 0.90, match=name)
+            if matches:
+                title = matches[0]
+                ty = title.y + title.height / 2
+                buttons = self._book_proceed_buttons()
+                row_btn = min(
+                    (b for b in buttons if abs((b.y + b.height / 2) - ty) < self.height * 0.06),
+                    key=lambda b: abs((b.y + b.height / 2) - ty),
+                    default=None,
+                )
+                if row_btn is not None:
+                    self.click(row_btn, after_sleep=1)
+                else:
+                    self.click_relative(0.91, ty / self.height, after_sleep=1)
+                self._wait_book_destination(serial_number, self.structure)
+                return True
+            self.scroll_relative(0.50, 0.35, -6)
+            self.sleep(0.5)
+        return False
+
     def teleport_into_domain(self, serial_number, daily=False):
         self.open_boss_book('ningsu')
         self.info_set('Teleport to Forgery Challenge', serial_number - 1)
         if serial_number > self.total_number:
             raise IndexError(self.tr('Index out of range, max is {total_number}').format(total_number=self.total_number))
-        self.click_on_book_target(serial_number, self.total_number, self.structure)
-        self.click(0.891, 0.910, after_sleep=1)
+        if not self._select_forgery_by_name(serial_number):
+            self.click_on_book_target(serial_number, self.total_number, self.structure)
+        if not self.find_one('team_start_challenge'):
+            self.click(0.891, 0.910, after_sleep=1)
         self.click_team_challenge()
         self.wait_in_team_and_world(time_out=self.teleport_timeout)
 

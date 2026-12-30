@@ -283,6 +283,7 @@ class TestDomainHealPoint(unittest.TestCase):
         task.info_incr = task.pick_f = task.walk_to_treasure = task.click = Mock()
         task.make_sure_in_world = Mock()
         task.walk_until_f = Mock(return_value=True)
+        task.wait_ocr = Mock(return_value=[])
         task.combat_once = Mock(side_effect=[CharRevivedException(), CharRevivedException(), True])
         task.use_stamina = Mock(return_value=(False, 40))
         flags = record_heal_point(task, 'combat_once')
@@ -300,6 +301,7 @@ class TestDomainHealPoint(unittest.TestCase):
                      'click', 'make_sure_in_world', 'combat_once', 'rechallenge_domain'):
             setattr(task, name, Mock())
         task.walk_until_f = Mock(side_effect=[True, False, True])
+        task.wait_ocr = Mock(return_value=[])
         task.use_stamina = Mock(side_effect=[(True, 80), (False, 40)])
         enter = Mock(side_effect=lambda: self.assertFalse(task.realm_entry_at_heal_point))
 

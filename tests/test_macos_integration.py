@@ -759,6 +759,46 @@ class TestMacOSWWTaskBehaviors(unittest.TestCase):
         t_fb.click.assert_not_called()
         t_fb.click_relative.assert_called_once_with(0.365, 0.853, hcenter=True, vcenter=True)
 
+    def test_forgery_selects_domain_by_name_and_skips_extra_click_on_team_screen(self):
+        from src.task.ForgeryTask import ForgeryTask
+
+        task = ForgeryTask.__new__(ForgeryTask)
+        task.structure = [5, 5, 5, 5, 5]
+        task.total_number = 25
+        task.teleport_timeout = 100
+        task._executor = SimpleNamespace(
+            device_manager=SimpleNamespace(hwnd_window=None),
+            method=SimpleNamespace(width=1512, height=982),
+        )
+        task.is_browser = MagicMock(return_value=False)
+        task.open_boss_book = MagicMock()
+        task.info_set = MagicMock()
+        task.sleep = MagicMock()
+        task.scroll_relative = MagicMock()
+        task.click = MagicMock()
+        task.click_relative = MagicMock()
+        task.click_on_book_target = MagicMock()
+        task.click_team_challenge = MagicMock()
+        task.wait_in_team_and_world = MagicMock()
+        task._wait_book_destination = MagicMock(return_value=True)
+        task.find_one = MagicMock(return_value=object())
+
+        title_box = SimpleNamespace(y=500, height=30)
+        other_btn = SimpleNamespace(y=300, height=40)
+        row_btn = SimpleNamespace(y=495, height=40)
+        task.ocr = MagicMock(side_effect=[[], [title_box]])
+        task._book_proceed_buttons = MagicMock(return_value=[other_btn, row_btn])
+
+        with patch.object(ForgeryTask, 'game_lang', new='zh_CN'):
+            task.teleport_into_domain(6)
+
+        task.scroll_relative.assert_called_once_with(0.50, 0.35, -6)
+        task.click.assert_called_once_with(row_btn, after_sleep=1)
+        task._wait_book_destination.assert_called_once_with(6, [5, 5, 5, 5, 5])
+        task.click_on_book_target.assert_not_called()
+        task.click_team_challenge.assert_called_once()
+        task.wait_in_team_and_world.assert_called_once_with(time_out=100)
+
 
 class TestQtV3UISmoke(unittest.TestCase):
     def test_construct_and_teardown_v3_widgets(self):

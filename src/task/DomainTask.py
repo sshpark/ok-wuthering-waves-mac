@@ -1,7 +1,7 @@
 from ok import Logger
 from ok.task.exceptions import WaitFailedException
 from src.task.BaseCombatTask import BaseCombatTask, NotInCombatException, CharDeadException
-from src.task.BaseWWTask import RECHALLENGE_TEXT
+from src.task.BaseWWTask import EXIT_DOMAIN_TEXT, RECHALLENGE_TEXT
 from src.task.WWOneTimeTask import WWOneTimeTask
 
 logger = Logger.get_logger(__name__)
@@ -42,8 +42,10 @@ class DomainTask(WWOneTimeTask, BaseCombatTask):
     def make_sure_in_world(self):
         if self.in_realm():
             self.send_key('esc', after_sleep=1)
-            self.wait_click_feature('gray_confirm_exit_button', relative_x=-1, raise_if_not_found=False,
-                                    time_out=3, click_after_delay=0.5, threshold=0.7, after_sleep=1)
+            if not self.wait_click_feature('gray_confirm_exit_button', relative_x=-1, raise_if_not_found=False,
+                                           time_out=3, click_after_delay=0.5, threshold=0.7, after_sleep=1):
+                if confirm := self._find_dialog_right_button():
+                    self.click(confirm, after_sleep=1)
             self.wait_in_team_and_world(time_out=self.teleport_timeout)
         else:
             self.ensure_main()
@@ -87,7 +89,7 @@ class DomainTask(WWOneTimeTask, BaseCombatTask):
         self.info_incr('used stamina', 0)
         rechallenging = False
         while True:
-            if not self.walk_until_f(time_out=4, raise_if_not_found=not rechallenging):
+            if not self.walk_until_f(time_out=8, raise_if_not_found=not rechallenging):
                 return self.recover_domain_rechallenge(must_use)
             self.pick_f()
             try:
@@ -115,7 +117,12 @@ class DomainTask(WWOneTimeTask, BaseCombatTask):
                 return self.recover_domain_rechallenge(must_use)
             rechallenging = True
 
-        self.click(0.42, 0.84, after_sleep=2)  # back to world
+        exit_btns = self.wait_ocr(0.25, 0.76, 0.48, 0.90, match=EXIT_DOMAIN_TEXT,
+                                  time_out=2, raise_if_not_found=False)
+        if exit_btns:
+            self.click(exit_btns[0], after_sleep=2)
+        else:
+            self.click(0.42, 0.84, after_sleep=2)  # back to world
         self.make_sure_in_world()
         return True, must_use
 
